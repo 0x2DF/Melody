@@ -17,7 +17,7 @@
 3. Create the branch from an up-to-date `master` and work there. Do not commit directly to `master`.
 
 ### Documentation
-- [docs/SRS.md](docs/SRS.md) is the requirements specification; [docs/SDS.md](docs/SDS.md) is the design and architecture.
+- [docs/SRS.md](docs/SRS.md) is the requirements specification; [docs/SDS.md](docs/SDS.md) is the design and architecture; [docs/PLAN.md](docs/PLAN.md) is the phased implementation plan.
 - Update them in the same change as anything that affects requirements, design or architecture.
 - Docs describe the present state only. Do not record "decision A over B", rejected alternatives or change history; integrate the outcome into the relevant section.
 - If code and docs disagree, ask which is correct.
