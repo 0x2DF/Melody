@@ -1,0 +1,21 @@
+//! Desktop implementations of the core's platform traits.
+
+mod folder_picker;
+mod library_fs;
+mod playback;
+mod secrets;
+
+use std::sync::Arc;
+
+use melody_core::platform::Platform;
+use tauri::AppHandle;
+
+pub fn desktop(app: AppHandle) -> Platform {
+    Platform {
+        library_fs: Arc::new(library_fs::DesktopFs),
+        folder_picker: Arc::new(folder_picker::DialogFolderPicker::new(app)),
+        secrets: Arc::new(secrets::KeyringStore),
+        media_controls: Arc::new(playback::StubMediaControls),
+        playback_host: Arc::new(playback::InProcessHost),
+    }
+}

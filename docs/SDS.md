@@ -95,7 +95,7 @@ graph TB
 ### 2.1 Repository Layout
 ```
 Melody/
-  docs/                  SRS.md, SDS.md
+  docs/                  SRS.md, SDS.md, PLAN.md
   app/                   React UI (Vite)
     src/components/      shared UI kit
     src/views/           Home, Search, Explore, Radio, Jam, Library views, Settings
@@ -130,7 +130,7 @@ trait LibraryFs: Send + Sync {
 trait FolderPicker { async fn pick_folder(&self) -> Result<Option<FolderRef>>; }
 trait SecretStore { fn get(&self, key: &str) -> Result<Option<String>>; fn set(&self, key: &str, v: &str) -> Result<()>; fn delete(&self, key: &str) -> Result<()>; }
 trait MediaControls { fn set_metadata(&self, m: &NowPlaying); fn set_state(&self, s: PlaybackState); fn on_command(&self, f: Box<dyn Fn(MediaCommand) + Send>); }
-trait PlaybackHost { fn start(&self, engine: Arc<Engine>); fn stop(&self); } // keeps the process playing
+trait PlaybackHost { fn start(&self, engine: Arc<dyn PlaybackEngine>); fn stop(&self); } // keeps the process playing
 ```
 
 | Interface | Desktop | Android (future) |
@@ -731,8 +731,8 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 |---|---|
 | `scan_folders` | `id, folder_ref, display_name, added_at, reachable, last_scan_at` |
 | `files` | `id, folder_id, rel_path, size, mtime, status(present/removed/unavailable), indexed_at` |
-| `tracks` | `id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, track_no, disc_no, year, genres_json, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
-| `tracks_fts` | FTS5 over `tracks` (external content) |
+| `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
+| `tracks_fts` | FTS5 over `tracks` (external content, keyed by `pk`, kept in step by triggers) |
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
 | `sources` | `id, kind, name, url, is_preset, enabled, config_json, status, sync_token, last_refreshed_at` |
 | `source_tracks` | `track_id (→ tracks, origin = catalog or preset), source_id, item_id, first_seen_at, last_seen_at, lyrics_url, stream_hint` |
@@ -973,18 +973,15 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
   - pgTAP: RLS (tier immutability, preset visibility by tier, Jam RPC gate checks).
   - Deno tests: the Edge Function against mocked Last.fm and ListenBrainz responses, gate denial, and rate limiting.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
-- **End-to-end:** WebdriverIO with `tauri-driver` on Windows and Linux CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
+- **End-to-end:** WebdriverIO with `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
 - **Performance:** benchmarks for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, and control-to-audio latency.
 
 ---
 
 ## 14. Build & Distribution
 
-- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows, macOS and Linux.
-- **Packages:**
-  - Windows: NSIS/MSI, code-signed.
-  - macOS: DMG, signed and notarised.
-  - Linux: AppImage and deb.
+- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows.
+- **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
 - **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. The Edge Function is deployed with `supabase functions deploy similarity`.
 - **Configuration:**

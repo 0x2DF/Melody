@@ -1,0 +1,32 @@
+[package]
+name = "melody"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "melody_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+melody-core.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }
+notify = "9"
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["sync"] }
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
