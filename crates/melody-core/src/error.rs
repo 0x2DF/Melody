@@ -4,7 +4,7 @@ use ts_rs::TS;
 
 /// The error every core operation and IPC command returns (SDS §11).
 /// `message` is shown to the user, so it never carries internal detail.
-#[derive(Debug, Clone, Serialize, thiserror::Error, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, thiserror::Error, TS)]
 #[ts(export)]
 #[error("{code}: {message}")]
 pub struct AppError {

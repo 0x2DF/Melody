@@ -16,7 +16,7 @@ const MAX_PAGE: u32 = 1_000;
 const SEARCH_LIMIT: usize = 100;
 const MAX_TERMS: usize = 16;
 
-const TRACK_COLUMNS: &str = "t.id, t.origin, t.title, t.artist, t.album, t.album_artist,
+pub(crate) const TRACK_COLUMNS: &str = "t.id, t.origin, t.title, t.artist, t.album, t.album_artist,
     t.album_id, t.artist_id, t.track_no, t.disc_no, t.year, t.genres_json, t.duration_ms,
     t.mbid, t.track_key, t.artwork_id, f.status";
 
@@ -31,7 +31,7 @@ fn select_chosen(ids: &str, order: &str) -> String {
     )
 }
 
-fn track(row: &Row) -> rusqlite::Result<Track> {
+pub(crate) fn track(row: &Row) -> rusqlite::Result<Track> {
     let origin = match row.get::<_, String>(1)?.as_str() {
         "catalog" => Origin::Catalog,
         "preset" => Origin::Preset,
@@ -69,7 +69,7 @@ fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>) -> Result<Vec<T>>
 }
 
 /// The bounds of every canonical path below `folder`. `0` follows `/`.
-fn below(folder: &str) -> (String, String) {
+pub(crate) fn below(folder: &str) -> (String, String) {
     (format!("{folder}/"), format!("{folder}0"))
 }
 
@@ -86,7 +86,8 @@ pub(crate) fn match_expression(query: &str) -> Option<String> {
     (!words.is_empty()).then(|| format!("{}*", words.join(" ")))
 }
 
-pub(crate) fn tracks(connection: &Connection, query: &TrackQuery) -> Result<TrackPage> {
+/// The `WHERE` clause with its parameters, and the `ORDER BY` of a track list.
+fn clauses(query: &TrackQuery) -> (String, Vec<String>, String) {
     let mut conditions = Vec::new();
     let mut values = Vec::new();
     for (column, value) in [
@@ -107,12 +108,6 @@ pub(crate) fn tracks(connection: &Connection, query: &TrackQuery) -> Result<Trac
     } else {
         format!(" WHERE {}", conditions.join(" AND "))
     };
-    let total = connection.query_row(
-        &format!("SELECT count(*) FROM tracks t{filter}"),
-        params_from_iter(&values),
-        |row| row.get(0),
-    )?;
-
     let columns: &[&str] = match query.sort {
         TrackSort::Title => &["t.title_fold", "t.artist_fold"],
         TrackSort::Artist => &["t.artist_fold", "t.album_fold", "t.disc_no", "t.track_no"],
@@ -129,11 +124,29 @@ pub(crate) fn tracks(connection: &Connection, query: &TrackQuery) -> Result<Trac
         .iter()
         .map(|column| format!("{column} {direction}"))
         .collect();
+    (filter, values, order.join(", "))
+}
+
+/// The ids of every track a list holds, in its order, ignoring paging.
+pub(crate) fn track_ids(connection: &Connection, query: &TrackQuery) -> Result<Vec<String>> {
+    let (filter, values, order) = clauses(query);
+    let mut statement = connection.prepare(&format!(
+        "SELECT t.id FROM tracks t{filter} ORDER BY {order}"
+    ))?;
+    collect(statement.query_map(params_from_iter(&values), |row| row.get(0))?)
+}
+
+pub(crate) fn tracks(connection: &Connection, query: &TrackQuery) -> Result<TrackPage> {
+    let (filter, values, order) = clauses(query);
+    let total = connection.query_row(
+        &format!("SELECT count(*) FROM tracks t{filter}"),
+        params_from_iter(&values),
+        |row| row.get(0),
+    )?;
     let limit = match query.limit {
         0 => MAX_PAGE,
         limit => limit.min(MAX_PAGE),
     };
-    let order = order.join(", ");
     let ids = format!(
         "SELECT t.pk FROM tracks t{filter} ORDER BY {order} LIMIT {limit} OFFSET {}",
         query.offset

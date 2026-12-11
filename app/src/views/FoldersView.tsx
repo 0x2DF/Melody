@@ -6,6 +6,7 @@ import { Header } from '../components/Header'
 import { Input } from '../components/Input'
 import { LibraryPage } from '../components/LibraryPage'
 import { Modal } from '../components/Modal'
+import { ScopeActions } from '../components/ScopeActions'
 import { TrackTable } from '../components/TrackTable'
 import { ViewState } from '../components/ViewState'
 import { fold, plural } from '../format'
@@ -104,8 +105,20 @@ function DirectoryTracks({ directory }: { directory: Directory }) {
     descending: false,
   })
   if (!listing.data) return <ViewState error={listing.error} />
+  // Takes in the subfolders too.
+  const shuffle = (
+    <ScopeActions
+      scope={{ kind: 'folder', folderId: directory.folderId, path: directory.path }}
+      shuffleLabel="Shuffle folder"
+    />
+  )
   if (listing.data.tracks.length === 0) {
-    return <p className="text-muted px-6">No tracks directly in this folder.</p>
+    return (
+      <div className="flex flex-col items-start gap-2 px-6">
+        <p className="text-muted">No tracks directly in this folder.</p>
+        {shuffle}
+      </div>
+    )
   }
 
   const words = fold(filter).split(/\s+/)
@@ -120,7 +133,7 @@ function DirectoryTracks({ directory }: { directory: Directory }) {
 
   return (
     <>
-      <div className="px-4 pb-2">
+      <div className="flex items-center justify-between gap-4 px-4 pb-2">
         <Input
           aria-label="Filter folder tracks"
           placeholder="Filter"
@@ -128,11 +141,13 @@ function DirectoryTracks({ directory }: { directory: Directory }) {
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
+        {shuffle}
       </div>
       <TrackTable
         label="Folder tracks"
         total={tracks.length}
         trackAt={(index) => tracks[index]}
+        scope={{ kind: 'tracks', ids: tracks.map((track) => track.id) }}
         sorting={{ ...order, onSort }}
       />
     </>
@@ -170,7 +185,10 @@ function Folders() {
               directory={directory}
             />
           ) : (
-            <p className="text-muted px-6">Choose a folder to see its tracks.</p>
+            <div className="flex flex-col items-start gap-2 px-6">
+              <p className="text-muted">Choose a folder to see its tracks.</p>
+              <ScopeActions scope={{ kind: 'library', query: {} }} shuffleLabel="Shuffle all" />
+            </div>
           )}
         </div>
       </div>

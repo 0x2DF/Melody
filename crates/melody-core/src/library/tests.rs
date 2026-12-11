@@ -66,6 +66,11 @@ impl LibraryFs for TestFs {
         Ok(Box::new(entries.into_iter()))
     }
 
+    fn file(&self, root: &FolderRef, rel_path: &str) -> FileRef {
+        let path = Path::new(&root.0).join(rel_path);
+        FileRef(path.to_string_lossy().into_owned())
+    }
+
     fn open(&self, file: &FileRef) -> Result<Box<dyn MediaSource>> {
         Ok(Box::new(File::open(&file.0)?))
     }

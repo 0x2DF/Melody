@@ -3,6 +3,7 @@ import { CardGrid } from '../components/CardGrid'
 import { Header } from '../components/Header'
 import { Input } from '../components/Input'
 import { LibraryPage } from '../components/LibraryPage'
+import { ScopeActions } from '../components/ScopeActions'
 import { ViewState } from '../components/ViewState'
 import { fold, plural } from '../format'
 import type { Album } from '../ipc/library'
@@ -52,7 +53,8 @@ function Albums() {
             <option value="year">Newest</option>
           </select>
         </label>
-        <p className="text-muted text-sm">{plural(ordered.length, 'album')}</p>
+        <p className="text-muted flex-1 text-sm">{plural(ordered.length, 'album')}</p>
+        <ScopeActions scope={{ kind: 'library', query: {} }} shuffleLabel="Shuffle all" />
       </div>
       <CardGrid label="Albums" cards={ordered.map(albumCard)} />
     </>

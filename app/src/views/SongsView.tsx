@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Header } from '../components/Header'
 import { Input } from '../components/Input'
 import { LibraryPage } from '../components/LibraryPage'
+import { ScopeActions } from '../components/ScopeActions'
 import { TrackTable } from '../components/TrackTable'
 import { ViewState } from '../components/ViewState'
 import { plural } from '../format'
@@ -33,7 +34,8 @@ function Songs() {
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
-        {total !== undefined && <p className="text-muted text-sm">{plural(total, 'song')}</p>}
+        <p className="text-muted flex-1 text-sm">{total !== undefined && plural(total, 'song')}</p>
+        <ScopeActions scope={{ kind: 'library', query }} />
       </div>
       {total === undefined ? (
         <ViewState error={error} />
@@ -42,6 +44,7 @@ function Songs() {
           label="Songs"
           total={total}
           trackAt={trackAt}
+          scope={{ kind: 'library', query }}
           onRange={onRange}
           sorting={{ ...order, onSort }}
         />

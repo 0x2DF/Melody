@@ -4,7 +4,9 @@ A local-first desktop music player. See [docs/SRS.md](docs/SRS.md), [docs/SDS.md
 
 ## Development (Windows)
 
-Needs Node 24 or later, pnpm, Rust (stable, MSVC), the Visual Studio C++ build tools and WebView2.
+Needs Node 24 or later, pnpm, Rust (stable, MSVC), the Visual Studio C++ build tools, CMake (on `PATH`; it builds the bundled Opus library) and WebView2.
+
+If `cmake` is not found, install it (`winget install Kitware.CMake`) or add the copy that comes with the Visual Studio build tools to `PATH`.
 
 ```
 pnpm install

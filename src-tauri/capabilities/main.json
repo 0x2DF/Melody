@@ -19,6 +19,25 @@
     "allow-library-artists",
     "allow-library-folder",
     "allow-track-get",
-    "allow-search"
+    "allow-search",
+    "allow-player-get",
+    "allow-play",
+    "allow-pause",
+    "allow-toggle",
+    "allow-next",
+    "allow-previous",
+    "allow-seek",
+    "allow-set-volume",
+    "allow-set-muted",
+    "allow-set-repeat",
+    "allow-set-shuffle",
+    "allow-queue-get",
+    "allow-queue-play",
+    "allow-queue-add",
+    "allow-queue-play-next",
+    "allow-queue-play-entry",
+    "allow-queue-move",
+    "allow-queue-remove",
+    "allow-queue-clear"
   ]
 }

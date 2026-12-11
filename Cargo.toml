@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+melody-audio = { path = "crates/melody-audio" }
 melody-core = { path = "crates/melody-core" }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }

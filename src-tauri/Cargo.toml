@@ -28,6 +28,8 @@ tauri-plugin-updater = "2"
 tokio = { version = "1", features = ["sync"] }
 walkdir = "2"
 dunce = "1.0.5"
+souvlaki = "0.9.3"
+melody-audio.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

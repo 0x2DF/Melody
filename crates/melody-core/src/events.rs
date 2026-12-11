@@ -3,7 +3,8 @@
 use serde_json::{Map, Value, json};
 use tokio::sync::broadcast;
 
-use crate::model::{ScanProgress, ScanSummary};
+use crate::error::AppError;
+use crate::model::{PlayerPosition, PlayerState, QueueItem, ScanProgress, ScanSummary};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreEvent {
@@ -13,6 +14,13 @@ pub enum CoreEvent {
     ScanFinished(ScanSummary),
     /// Tracks, albums, artists or folders changed.
     LibraryChanged,
+    PlayerState(Box<PlayerState>),
+    PlayerPosition(PlayerPosition),
+    /// A different queue entry became current, or none is.
+    TrackChanged(Option<Box<QueueItem>>),
+    /// Something the listener should be told, such as a skipped track.
+    PlayerError(AppError),
+    QueueChanged,
 }
 
 impl CoreEvent {
@@ -23,6 +31,11 @@ impl CoreEvent {
             CoreEvent::ScanProgress(_) => "scan:progress",
             CoreEvent::ScanFinished(_) => "scan:finished",
             CoreEvent::LibraryChanged => "library:changed",
+            CoreEvent::PlayerState(_) => "player:state",
+            CoreEvent::PlayerPosition(_) => "player:position",
+            CoreEvent::TrackChanged(_) => "player:track_changed",
+            CoreEvent::PlayerError(_) => "player:error",
+            CoreEvent::QueueChanged => "queue:changed",
         }
     }
 
@@ -31,7 +44,11 @@ impl CoreEvent {
             CoreEvent::SettingsChanged(settings) => Value::Object(settings.clone()),
             CoreEvent::ScanProgress(progress) => json!(progress),
             CoreEvent::ScanFinished(summary) => json!(summary),
-            CoreEvent::LibraryChanged => Value::Null,
+            CoreEvent::LibraryChanged | CoreEvent::QueueChanged => Value::Null,
+            CoreEvent::PlayerState(state) => json!(state),
+            CoreEvent::PlayerPosition(position) => json!(position),
+            CoreEvent::TrackChanged(item) => json!(item),
+            CoreEvent::PlayerError(error) => json!(error),
         }
     }
 }

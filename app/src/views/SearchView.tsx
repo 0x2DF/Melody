@@ -27,7 +27,12 @@ function Results({ query }: { query: string }) {
   ) : (
     <section aria-label="Library results">
       <h2 className="px-6 pb-2 text-xl font-bold">Library</h2>
-      <TrackTable label="Library results" total={tracks.length} trackAt={(i) => tracks[i]} />
+      <TrackTable
+        label="Library results"
+        total={tracks.length}
+        trackAt={(i) => tracks[i]}
+        scope={{ kind: 'tracks', ids: tracks.map((track) => track.id) }}
+      />
     </section>
   )
 }

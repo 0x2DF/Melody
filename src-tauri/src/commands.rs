@@ -3,10 +3,11 @@
 
 use melody_core::library::Library;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, FolderListing, ScanFolder, ScanReportEntry, SearchResults,
-    SearchScope, Track, TrackPage, TrackQuery,
+    Album, AlbumQuery, Artist, FolderListing, PlayScope, PlayerState, QueueState, Repeat,
+    ScanFolder, ScanReportEntry, SearchResults, SearchScope, Track, TrackPage, TrackQuery,
 };
 use melody_core::platform::Platform;
+use melody_core::player::Player;
 use melody_core::settings::Settings;
 use melody_core::{AppError, Result};
 use serde_json::{Map, Value};
@@ -124,4 +125,131 @@ pub async fn search(
     scopes: Vec<SearchScope>,
 ) -> Result<SearchResults> {
     with_library(library, move |library| library.search(&query, &scopes)).await
+}
+
+async fn with_player<T: Send + 'static>(
+    player: State<'_, Player>,
+    job: impl FnOnce(&Player) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let player = player.inner().clone();
+    blocking(move || job(&player)).await
+}
+
+/// A command that cannot fail.
+async fn control(
+    player: State<'_, Player>,
+    job: impl FnOnce(&Player) + Send + 'static,
+) -> Result<()> {
+    with_player(player, move |player| {
+        job(player);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn player_get(player: State<'_, Player>) -> Result<PlayerState> {
+    with_player(player, |player| Ok(player.snapshot())).await
+}
+
+#[tauri::command]
+pub async fn play(player: State<'_, Player>) -> Result<()> {
+    control(player, Player::play).await
+}
+
+#[tauri::command]
+pub async fn pause(player: State<'_, Player>) -> Result<()> {
+    control(player, Player::pause).await
+}
+
+#[tauri::command]
+pub async fn toggle(player: State<'_, Player>) -> Result<()> {
+    control(player, Player::toggle).await
+}
+
+#[tauri::command]
+pub async fn next(player: State<'_, Player>) -> Result<()> {
+    control(player, Player::next).await
+}
+
+#[tauri::command]
+pub async fn previous(player: State<'_, Player>) -> Result<()> {
+    control(player, Player::previous).await
+}
+
+#[tauri::command]
+pub async fn seek(player: State<'_, Player>, ms: u64) -> Result<()> {
+    control(player, move |player| player.seek(ms)).await
+}
+
+#[tauri::command]
+pub async fn set_volume(player: State<'_, Player>, volume: f32) -> Result<()> {
+    control(player, move |player| player.set_volume(volume)).await
+}
+
+#[tauri::command]
+pub async fn set_muted(player: State<'_, Player>, muted: bool) -> Result<()> {
+    control(player, move |player| player.set_muted(muted)).await
+}
+
+#[tauri::command]
+pub async fn set_repeat(player: State<'_, Player>, repeat: Repeat) -> Result<()> {
+    control(player, move |player| player.set_repeat(repeat)).await
+}
+
+#[tauri::command]
+pub async fn set_shuffle(player: State<'_, Player>, shuffle: bool) -> Result<()> {
+    control(player, move |player| player.set_shuffle(shuffle)).await
+}
+
+#[tauri::command]
+pub async fn queue_get(player: State<'_, Player>) -> Result<QueueState> {
+    with_player(player, Player::queue_state).await
+}
+
+#[tauri::command]
+pub async fn queue_play(
+    player: State<'_, Player>,
+    scope: PlayScope,
+    start: Option<String>,
+    shuffle: bool,
+) -> Result<()> {
+    with_player(player, move |player| {
+        player.queue_play(&scope, start.as_deref(), shuffle)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn queue_add(player: State<'_, Player>, scope: PlayScope) -> Result<()> {
+    with_player(player, move |player| player.queue_add(&scope)).await
+}
+
+#[tauri::command]
+pub async fn queue_play_next(player: State<'_, Player>, scope: PlayScope) -> Result<()> {
+    with_player(player, move |player| player.queue_play_next(&scope)).await
+}
+
+#[tauri::command]
+pub async fn queue_play_entry(player: State<'_, Player>, entry_id: String) -> Result<()> {
+    with_player(player, move |player| player.queue_play_entry(&entry_id)).await
+}
+
+#[tauri::command]
+pub async fn queue_move(
+    player: State<'_, Player>,
+    entry_id: String,
+    to_index: usize,
+) -> Result<()> {
+    with_player(player, move |player| player.queue_move(&entry_id, to_index)).await
+}
+
+#[tauri::command]
+pub async fn queue_remove(player: State<'_, Player>, entry_id: String) -> Result<()> {
+    with_player(player, move |player| player.queue_remove(&entry_id)).await
+}
+
+#[tauri::command]
+pub async fn queue_clear(player: State<'_, Player>) -> Result<()> {
+    control(player, Player::queue_clear).await
 }

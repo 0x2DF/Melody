@@ -7,4 +7,5 @@ export const albumCard = (album: Album): Card => ({
   title: album.name,
   subtitle: album.year ? `${album.year} · ${album.artist}` : album.artist,
   artworkId: album.artworkId,
+  scope: { kind: 'album', id: album.id },
 })

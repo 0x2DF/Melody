@@ -77,7 +77,7 @@ graph TB
 |---|---|
 | App shell | Tauri 2 (Windows desktop; Android later) |
 | Core | Rust, `tokio` async runtime |
-| Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through a dedicated libopus-based decoder |
+| Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through `symphonia-adapter-libopus` (bundled libopus, built with CMake) |
 | Audio output | `cpal` (WASAPI; AAudio on Android), `rubato` for resampling |
 | Tags & artwork | `lofty` for tags and embedded pictures; `image` for thumbnails |
 | File system | `walkdir` (scan), `notify` (desktop watch) |
@@ -125,6 +125,7 @@ The core crates have no Tauri dependency. That lets them be tested headless and 
 trait LibraryFs: Send + Sync {
     fn walk(&self, root: &FolderRef) -> Result<Box<dyn Iterator<Item = FileEntry>>>;
     fn open(&self, file: &FileRef) -> Result<Box<dyn MediaSource>>; // seekable reader
+    fn file(&self, root: &FolderRef, rel_path: &str) -> FileRef;     // a file by its place in a folder
     fn stat(&self, file: &FileRef) -> Result<FileStat>;               // size, mtime
     fn watch(&self, root: &FolderRef, tx: Sender<FsEvent>) -> Result<Option<WatchHandle>>;
     fn is_reachable(&self, root: &FolderRef) -> bool;
@@ -223,8 +224,10 @@ const NAV: NavItem[] = [
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
 | Settings | Sections per SRS Requirement 20 |
-| Detailed Track View | Overlay: artwork, metadata, controls, lyrics pane, similar pane, queue button |
-| Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder |
+| Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
+| Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play |
+
+In a track table a row plays through its play button or a double-click. Every row and card has a menu with "Play next" and "Add to queue".
 
 ### 4.5 Shared Components
 These carry over from v1, adapted for the new data model:
@@ -251,12 +254,22 @@ New components:
 ### 4.6 State Flow
 - The core owns all state. IPC payload types are generated from Rust, and CI fails when the committed output is stale. The UI subscribes to core events and keeps Zustand mirrors:
   - `usePlayerStore`: playback state, position, now playing.
-  - `useQueueStore`: entries, current index, shuffle/repeat.
+  - `useQueueStore`: entries, current index, shuffle/repeat; kept current while the queue is on screen.
   - `useScanStore`: scan progress.
   - `useSessionStore`: user, tier, gates.
   - `useJamStore`: the active Jam session.
 - User actions call typed IPC commands.
 - Lists and details (library pages, search, playlists) load through TanStack Query, invalidated by core change events.
+
+### 4.7 Keyboard Shortcuts
+Active while the Melody window has focus and the user is not typing, in a menu or in a dialog.
+
+| Keys | Action |
+|---|---|
+| Space | Play or pause (presses the focused control instead when the keyboard focused it) |
+| Ctrl + Right / Left | Next / previous |
+| Shift + Right / Left | Seek 10 s forward / back |
+| Ctrl + Up / Down | Volume up / down 5% |
 
 ---
 
@@ -269,8 +282,8 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
 | Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `track_get(id)` | — |
 | Search | `search(query, scopes)` (library results returned immediately; remote results as events) | `search:remote_results` |
-| Playback | `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
-| Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add`, `queue_play_next`, `queue_move`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist` | `queue:changed` |
+| Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
+| Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist` | `queue:changed` |
 | Playlists | `playlists_list`, `playlist_get`, `playlist_create`, `playlist_update`, `playlist_delete`, `playlist_add`, `playlist_remove`, `playlist_move`, `playlist_export`, `playlist_import`, `favorite_toggle` | `playlists:changed` |
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
 | Sources | `sources_list`, `source_add`, `source_update`, `source_remove`, `source_refresh`, `presets_list`, `preset_toggle` | `sources:status` |
@@ -384,16 +397,18 @@ graph LR
     RS --> RB["Ring buffer (~500 ms)"]
     RB --> VOL["User volume"]
     VOL --> OUT["cpal output stream"]
-    CTRL["Engine controller (tokio task)"] -.-> SRC
+    CTRL["Engine thread"] -.-> SRC
     CTRL -.-> DEC
     CTRL -.-> OUT
 ```
-- **Controller:**
-  - Accepts commands: `Load(source)`, `Play`, `Pause`, `Seek(ms)`, `SetVolume`, `Preload(source)`, `Stop`.
-  - Emits `state`, `position` (4 Hz), `track_ended` and `error`.
-  - A `source` is a reader plus its format hint and ReplayGain values. The core resolves each `MediaRef` into one, so the engine knows nothing about refs.
-- **Threads:** reading and decoding run on a dedicated thread, not on a tokio task. The output callback takes no locks and does not allocate.
-- **Volume:** user volume and mute are applied in the output callback, so they take effect without waiting for the ring buffer. Pause and seek flush the buffer.
+- **Interface:** the core defines the `PlaybackEngine` trait.
+  - Commands: `load(source, position, playing)`, `preload(source)`, `play`, `pause`, `seek(ms)`, `set_volume`, `stop`.
+  - Events: `Started`, `Position` (4 Hz, with the time actually heard), `Ended` (naming the preloaded source it continued into), `Failed` and `Interrupted` (output lost). They go to the player over a channel.
+  - A `source` is a reader plus its format hint and gain. The core resolves each `MediaRef` into one, so the engine knows nothing about refs.
+- **Threads:** commands, reading and decoding run on one dedicated engine thread. The output callback takes no locks and does not allocate.
+- **Volume:** user volume and mute are applied in the output callback on a cubic curve, so they take effect without waiting for the ring buffer. Pause also acts there and keeps the buffer; seek flushes it.
+- **ReplayGain:** when the setting is on, the track gain is applied, limited by the track peak so it cannot clip.
+- **Encoder padding:** priming and padding samples are trimmed where the file records them, including M4A AAC (`iTunSMPB` tag or edit list). Raw ADTS AAC records none.
 - **Output device:** the engine plays to the system default device. When the default changes, it reopens the stream at the new device's sample rate and continues from the same position. When the device in use is removed, it moves to the new default and pauses.
 - **Gapless:** the next queue entry is preloaded and its decoder primed 10 s before the current track ends, and samples are handed over without draining the output. A queue change that alters the next entry discards the preload and starts a new one.
 - **HTTP reader:**
@@ -415,18 +430,21 @@ The engine runs entirely in the Rust core, which provides:
 
 ### 6.6 Queue
 - **Owned by the core and persisted** in SQLite (`queue_entries`, `player_state`). The core advances the queue on `track_ended`, so playback continues with no UI attached.
-- **Model:** an ordered list of entries, each with its own `entry_id`, plus:
+- **Model:** a list of entries in play order, each with its own `entry_id` and its place in the unshuffled order, plus:
   - `current_index`
-  - `shuffle_order` (a permutation applied to upcoming entries; cleared when shuffle is turned off)
+  - `shuffle`: reorders the upcoming entries; turning it off restores the unshuffled order
   - `repeat` (off, all, one)
-- **`queue_play(scope, start?, shuffle)`:** the core expands the scope (library query, folder, album, artist, playlist, or an explicit list of refs), so large lists do not cross IPC.
+- **Entries** keep a snapshot of their metadata, so one whose track is gone stays listed as unavailable.
+- **Previous:** more than 3 s into a track it restarts the track; otherwise it goes to the entry before.
+- **`queue_play(scope, start?, shuffle)`:** the core expands the scope (library query, folder with its subfolders, album, artist, playlist, or an explicit list of track ids), so large lists do not cross IPC.
   - In replace mode: replaces the entries and starts at `start`.
   - In add mode: appends the selected track, or the whole scope for a play or shuffle action, and starts playback only if nothing is playing.
   - A scope above 10,000 tracks contributes 10,000 from `start`, or a random 10,000 when shuffled.
 - **Skipping:**
   - Unplayable entries (unavailable or locked, or a load error) are skipped with a toast.
   - After 10 consecutive failures, playback stops.
-- **Saving:** playback position is saved every 5 s and on pause or exit, then restored paused on startup.
+- **Saving:** playback position is saved every 5 s and on pause or exit, then restored paused on startup. Volume and mute are saved with it. The audio output opens on the first play.
+- **History:** a play is recorded once 50% of the track or 4 minutes have been heard (time skipped over does not count).
 - **Limit:** 10,000 entries.
 - **Modes:**
   - **Radio** suspends the queue: the current index and position are kept, and playing from the queue resumes it.
@@ -677,20 +695,28 @@ type MediaRef =
   | { origin: 'radio'; stationId: string; url: string }
 
 type PlayScope =
-  | { kind: 'library'; query?: string }
+  | { kind: 'library'; query: TrackQuery }      // a library list as filtered and sorted
   | { kind: 'folder'; folderId: string; path: string }
   | { kind: 'album' | 'artist' | 'playlist'; id: string }
-  | { kind: 'refs'; refs: TrackRef[] }          // at most 10,000
+  | { kind: 'tracks'; ids: string[] }
 
-interface QueueEntry { entryId: string; ref: MediaRef; addedAt: string }
+interface QueueItem { entryId: string; track: Track }
 interface QueueState {
-  entries: QueueEntry[]
+  entries: QueueItem[]       // in play order
   currentIndex: number
   shuffle: boolean
-  shuffleOrder?: string[]    // entryIds of upcoming entries
   repeat: 'off' | 'all' | 'one'
-  positionMs: number
   mode: 'queue' | 'radio' | 'jam_host'
+}
+interface PlayerState {
+  status: 'stopped' | 'paused' | 'playing'
+  current?: QueueItem        // absent exactly when the queue is empty
+  positionMs: number
+  durationMs?: number
+  volume: number             // 0 to 1
+  muted: boolean
+  shuffle: boolean
+  repeat: 'off' | 'all' | 'one'
 }
 
 interface Playlist {
@@ -789,8 +815,8 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 | `source_tracks` | `track_id (→ tracks, origin = catalog or preset), source_id, item_id, first_seen_at, last_seen_at, lyrics_url, stream_hint` |
 | `playlists` | `id, kind, name, description, created_at, updated_at` |
 | `playlist_entries` | `id, playlist_id, ref_json, track_key, mbid, position REAL, origin, added_by, added_at, snapshot_json` |
-| `queue_entries` | `entry_id, ref_json, idx, added_at` |
-| `player_state` | singleton: `current_index, shuffle, shuffle_order_json, repeat, position_ms, mode, saved_queue_json` |
+| `queue_entries` | `entry_id, ref_json, snapshot_json, idx (unshuffled order), added_at` |
+| `player_state` | singleton: `current_index, shuffle, shuffle_order_json (play order), repeat, position_ms, mode, saved_queue_json, volume, muted` |
 | `play_history` | `id, track_key, ref_json, played_at, ms_played, completed` |
 | `offline_cache` | `ref_key, path, size, pinned, complete, last_played_at` |
 | `lyrics_cache` | `track_key, duration_s, kind(synced/static/none), body, source, fetched_at` |
@@ -1038,7 +1064,7 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
   - Deno tests: `similarity` against mocked Last.fm and ListenBrainz responses (gate denial, rate limiting), ticket signing, and account deletion.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
 - **End-to-end:** WebdriverIO with `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
-- **Performance:** benchmarks, run on demand, for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, and control-to-audio latency.
+- **Performance:** benchmarks, run on demand, for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, local track start time and control-to-audio latency.
 
 ---
 

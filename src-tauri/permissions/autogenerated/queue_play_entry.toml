@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-queue-play-entry"
+description = "Enables the queue_play_entry command without any pre-configured scope."
+commands.allow = ["queue_play_entry"]
+
+[[permission]]
+identifier = "deny-queue-play-entry"
+description = "Denies the queue_play_entry command without any pre-configured scope."
+commands.deny = ["queue_play_entry"]

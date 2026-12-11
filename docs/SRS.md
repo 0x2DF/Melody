@@ -169,6 +169,8 @@ The same views adapt to a phone layout:
    - Clear queue
    - Save queue as playlist
 9. WHEN the queue is empty and no radio is playing THEN the player bar SHALL be hidden.
+10. WHEN previous is used more than 3 seconds into a track THEN the track SHALL restart; otherwise the previous entry SHALL play.
+11. Volume and mute SHALL persist across restarts.
 
 **Edge Cases:**
 - IF a track cannot be played (missing file, unreachable source, decode error) THEN the system SHALL skip to the next track and show a notice.

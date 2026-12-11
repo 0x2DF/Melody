@@ -18,7 +18,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 |---|---|---|---|
 | 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟢 |
 | 2 | Local library | Scan folders, browse the library, search it | 🟢 |
-| 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🔴 |
+| 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🟢 |
 | 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🔴 |
 | 5 | Settings & offline polish | Complete offline player | 🔴 |
 | 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🔴 |
@@ -124,9 +124,10 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Source readers: local file (through `LibraryFs`). HTTP, cache and Jam readers plug into the same interface later. The engine receives resolved sources, never refs.
 - Decoding with `symphonia`; Opus through a libopus-based decoder.
 - ReplayGain from tags, `rubato` resampling, ~500 ms ring buffer, user volume in the output callback, `cpal` output.
-- Dedicated decode thread; lock-free output callback.
+- Dedicated engine thread; lock-free output callback.
+- Trim encoder padding where the file records it.
 - Output device handling: follow the default device; pause when the device in use is removed.
-- Controller task: `Load`, `Play`, `Pause`, `Seek`, `SetVolume`, `Preload`, `Stop`; emits state, position at 4 Hz, `track_ended`, errors.
+- `PlaybackEngine` interface: load, preload, play, pause, seek, volume, stop; reports start, position at 4 Hz, end, failure and interruption.
 - Gapless: preload and prime the next entry 10 s before the end; hand over samples without draining output; discard the preload when a queue change alters the next entry.
 
 ### Queue (core)
@@ -142,7 +143,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Queue mode field (`queue`, `radio`, `jam_host`) and snapshot/restore support, used in Phases 10 and 11.
 
 ### Platform
-- `MediaControls` via `souvlaki` (SMTC), routing OS commands to the controller.
+- `MediaControls` via `souvlaki` (SMTC), routing OS commands to the player.
 - `PlaybackHost` desktop implementation.
 
 ### IPC

@@ -6,11 +6,16 @@ mod platform;
 #[cfg(test)]
 mod watch_tests;
 
+use std::sync::Arc;
+
+use melody_audio::{DeviceBackend, Engine};
 use melody_core::db::Database;
 use melody_core::events::EventBus;
 use melody_core::library::Library;
+use melody_core::platform::{Platform, PlaybackEngine};
+use melody_core::player::Player;
 use melody_core::settings::Settings;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tokio::sync::broadcast::error::RecvError;
 
 pub fn run() {
@@ -45,7 +50,9 @@ pub fn run() {
                 data_dir.join("artwork"),
             );
             library.start()?;
-            app.manage(Settings::new(db, events));
+            let settings = Settings::new(db.clone(), events.clone());
+            app.manage(start_player(&platform, db, events, settings.clone())?);
+            app.manage(settings);
             app.manage(library);
             app.manage(platform);
             Ok(())
@@ -64,10 +71,67 @@ pub fn run() {
             commands::library_artists,
             commands::library_folder,
             commands::track_get,
-            commands::search
+            commands::search,
+            commands::player_get,
+            commands::play,
+            commands::pause,
+            commands::toggle,
+            commands::next,
+            commands::previous,
+            commands::seek,
+            commands::set_volume,
+            commands::set_muted,
+            commands::set_repeat,
+            commands::set_shuffle,
+            commands::queue_get,
+            commands::queue_play,
+            commands::queue_add,
+            commands::queue_play_next,
+            commands::queue_play_entry,
+            commands::queue_move,
+            commands::queue_remove,
+            commands::queue_clear
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Melody");
+        .build(tauri::generate_context!())
+        .expect("error while running Melody")
+        .run(|app, event| {
+            if let RunEvent::Exit = event
+                && let Some(player) = app.try_state::<Player>()
+            {
+                player.shutdown();
+            }
+        });
+}
+
+/// Connects the audio engine, the player and the OS media controls.
+fn start_player(
+    platform: &Platform,
+    db: Database,
+    events: EventBus,
+    settings: Settings,
+) -> Result<Player, Box<dyn std::error::Error>> {
+    let (report, engine_events) = std::sync::mpsc::channel();
+    let engine: Arc<dyn PlaybackEngine> = Arc::new(Engine::new(
+        DeviceBackend,
+        Box::new(move |event| {
+            let _ = report.send(event);
+        }),
+    )?);
+    platform.playback_host.start(engine.clone());
+    let player = Player::new(
+        db,
+        events,
+        platform.library_fs.clone(),
+        engine,
+        platform.media_controls.clone(),
+        settings,
+    )?;
+    player.listen(engine_events)?;
+    let controlled = player.clone();
+    platform
+        .media_controls
+        .on_command(Box::new(move |command| controlled.command(command)));
+    Ok(player)
 }
 
 /// Re-emits core events to the UI.
