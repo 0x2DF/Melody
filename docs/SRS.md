@@ -22,7 +22,7 @@ The look and feel follows the familiar dark "streaming app" layout:
 - A persistent player bar at the bottom of the window.
 
 ### 1.3 Scope
-- **In scope:** a desktop application for Windows, macOS and Linux, designed so that an Android port later reuses the same UI and core.
+- **In scope:** a desktop application for Windows, designed so that an Android port later reuses the same UI and core.
 - **Out of scope:**
   - Uploading, hosting or storing user audio on Melody infrastructure.
   - Billing and payments.
@@ -142,6 +142,7 @@ The same views adapt to a phone layout:
 
 **Edge Cases:**
 - IF a file is corrupt or unsupported THEN the system SHALL skip it and list it in a scan report.
+- IF a file is identified as HE-AAC THEN the system SHALL treat it as unsupported.
 - IF two files have identical metadata THEN both SHALL be indexed as separate tracks.
 - IF tags are missing THEN the system SHALL fall back to file and folder names ("Unknown Artist", "Unknown Album").
 - IF artwork is missing THEN the system SHALL use folder artwork (e.g. `cover.jpg`) or a placeholder.
@@ -153,7 +154,7 @@ The same views adapt to a phone layout:
 **User Story:** As a listener, I want reliable playback controls, so that I can control what I hear.
 
 **Acceptance Criteria:**
-1. The system SHALL play the supported formats listed in §5.6 identically on all desktop operating systems.
+1. The system SHALL play the supported formats listed in §5.6.
 2. Play/pause, next, previous, seek and volume SHALL respond within 200 ms.
 3. Consecutive tracks SHALL play gaplessly when the format allows it.
 4. The seek bar SHALL show elapsed and total time and allow seeking, including within streamed catalog tracks.
@@ -194,6 +195,8 @@ The same views adapt to a phone layout:
 - IF the currently playing entry is removed THEN playback SHALL continue with the next entry, or stop if none remain.
 - IF the last entry is removed THEN the queue SHALL clear and the player bar SHALL hide.
 - IF queued tracks become unavailable THEN they SHALL remain listed, marked unavailable, and be skipped.
+- IF a list that replaces the queue holds more than 10,000 tracks THEN the queue SHALL take 10,000 of them, starting from the selected track.
+- IF a shuffle action covers more than 10,000 tracks THEN the queue SHALL take a random 10,000 of them.
 
 ---
 
@@ -291,6 +294,7 @@ The same views adapt to a phone layout:
 - IF a source is unreachable THEN its tracks SHALL remain listed, marked unavailable, unless cached offline.
 - IF a manifest is invalid or partially invalid THEN valid entries SHALL be indexed and the errors reported.
 - IF an entry's URL uses a scheme other than `https` (or `http` to a private-network address) THEN the entry SHALL be rejected.
+- IF a source on a public address refers to a private-network address THEN the system SHALL NOT request it.
 
 ---
 
@@ -413,7 +417,7 @@ The same views adapt to a phone layout:
 **Edge Cases:**
 - IF a station is unreachable THEN the system SHALL notify the user.
 - IF a stream drops THEN the system SHALL try to reconnect automatically before giving up.
-- IF a station uses a format the player does not support THEN it SHALL be hidden or marked unsupported.
+- IF a station uses a format the player does not support, including HE-AAC, THEN it SHALL be hidden or marked unsupported.
 
 ---
 
@@ -442,6 +446,7 @@ The same views adapt to a phone layout:
 - IF a guest leaves before their file finished transferring THEN that entry SHALL be marked unavailable and skipped.
 - IF the host's connection drops THEN guests SHALL be told the host is reconnecting. The Jam SHALL end if the host has not returned within 60 seconds.
 - IF the host quits the app THEN the Jam SHALL end immediately.
+- IF the host app stops unexpectedly THEN the next start SHALL restore the host's previous queue and delete received files.
 - IF a guest's file is larger than the transfer limit or in an unsupported format THEN the addition SHALL be refused with a message.
 - IF an Unregistered user tries to join THEN they SHALL be asked to sign in.
 
@@ -461,8 +466,8 @@ The same views adapt to a phone layout:
 
 **Edge Cases:**
 - IF sign-in fails THEN the system SHALL show the reason.
-- IF the session expires and cannot refresh THEN the app SHALL fall back to Unregistered features and prompt the user to sign in.
-- IF the device is offline at startup THEN a signed-in user SHALL keep local features and see online features as unavailable.
+- IF the backend rejects a session refresh THEN the app SHALL fall back to Unregistered features and prompt the user to sign in.
+- IF the backend cannot be reached THEN a signed-in user SHALL keep local features and cached tracks for 30 days after the last successful refresh, and see online features as unavailable.
 
 ---
 
@@ -527,8 +532,8 @@ Library, playlists, queue, settings and cached tracks SHALL work fully without n
 4. Tier-gated features that depend on Melody's backend SHALL be enforced server-side.
 
 ### 5.6 Compatibility
-1. The app SHALL run on Windows 10+, macOS 12+ and current mainstream Linux distributions.
-2. The app SHALL play MP3, FLAC, AAC/M4A, ALAC, Ogg Vorbis, Opus, WAV and AIFF.
+1. The app SHALL run on Windows 10+.
+2. The app SHALL play MP3, FLAC, AAC-LC (including M4A), ALAC, Ogg Vorbis, Opus, WAV and AIFF. HE-AAC is not supported. Detection of HE-AAC is best effort: a file or stream that does not declare it may be treated as AAC-LC.
 3. The architecture SHALL allow an Android port that reuses the UI and core logic. Android playback SHALL continue in the background with system media controls.
 
 ### 5.7 Usability & Accessibility

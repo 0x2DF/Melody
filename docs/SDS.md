@@ -12,8 +12,8 @@ Melody is a **local-first desktop music player**, built so that the same code ca
    - Melody infrastructure never receives, stores or relays audio.
 2. **The device is the system of record.** The library index, playlists, queue, play history, settings and caches live in a local SQLite database.
 3. **Thin backend.** The server handles only what cannot be done on the device:
-   - Accounts and tiers.
-   - The Jam session registry.
+   - Accounts, tiers, avatars and account deletion.
+   - The Jam session registry and the signing of Jam tickets.
    - A proxy that keeps third-party API keys secret and enforces tier gates.
 4. **Core logic in Rust, UI in React.**
    - Everything that must keep running without a visible window lives in the Rust core: scanning, the index, the queue, playback and networking. On Android this is what keeps background playback working.
@@ -40,8 +40,9 @@ graph TB
 
     subgraph Melody["Melody backend (Supabase)"]
         AUTH["Auth"]
-        PG[("Postgres: profiles, tiers, feature gates, preset sources, jam sessions")]
-        EF["Edge Function: similarity proxy"]
+        PG[("Postgres: profiles, tiers, feature gates, preset sources, jam sessions, rate limits")]
+        ST[("Storage: avatars")]
+        EF["Edge Functions: similarity, jam-ticket, account"]
     end
 
     subgraph Third["Third-party services"]
@@ -58,6 +59,7 @@ graph TB
     CORE --> AUTH
     CORE --> PG
     CORE --> EF
+    CORE --> ST
     EF --> LFM
     EF --> LB
     CORE --> LRC
@@ -73,18 +75,19 @@ graph TB
 
 | Layer | Choice |
 |---|---|
-| App shell | Tauri 2 (desktop: Windows, macOS, Linux; Android later) |
+| App shell | Tauri 2 (Windows desktop; Android later) |
 | Core | Rust, `tokio` async runtime |
-| Audio decoding | `symphonia` (MP3, FLAC, AAC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through a dedicated libopus-based decoder |
-| Audio output | `cpal` (WASAPI, CoreAudio, ALSA/PulseAudio; AAudio on Android), `rubato` for resampling |
+| Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through a dedicated libopus-based decoder |
+| Audio output | `cpal` (WASAPI; AAudio on Android), `rubato` for resampling |
 | Tags & artwork | `lofty` |
 | File system | `walkdir` (scan), `notify` (desktop watch) |
 | Local database | SQLite via `rusqlite` (bundled, FTS5 enabled), schema migrations embedded in the binary |
 | HTTP | `reqwest` (rustls), with range requests for streaming |
-| Secrets | `keyring` (Windows Credential Manager, macOS Keychain, Secret Service); Android Keystore later |
-| OS media controls | `souvlaki` (SMTC, MPNowPlayingInfoCenter, MPRIS) |
+| Secrets | `keyring` (Windows Credential Manager); Android Keystore later |
+| OS media controls | `souvlaki` (SMTC) |
 | Jam networking | `axum` (HTTPS + WebSocket), `rustls`, `rcgen` (ephemeral self-signed certificates) |
-| JWT verification (Jam) | `jsonwebtoken` with Supabase JWKS |
+| Jam ticket verification | `jsonwebtoken` with the `jam-ticket` public key |
+| IPC types | `ts-rs`: TypeScript types generated from the Rust definitions |
 | Tauri plugins | `dialog` (folder picker), `deep-link`, `single-instance`, `updater`, `opener` |
 | UI | React 19, TypeScript, Vite, React Router |
 | UI state | Zustand (mirrors core state; UI-only state such as modals) and TanStack Query (async data via IPC) |
@@ -100,7 +103,7 @@ Melody/
     src/components/      shared UI kit
     src/views/           Home, Search, Explore, Radio, Jam, Library views, Settings
     src/stores/          Zustand stores
-    src/ipc/             typed wrappers for commands and events
+    src/ipc/             wrappers for commands and events, over generated types
   src-tauri/             Tauri app crate (commands, plugins, platform implementations)
   crates/
     melody-core/         library, index, sources, queue, playlists, similarity matching
@@ -108,10 +111,10 @@ Melody/
     melody-jam/          Jam host/guest networking
   supabase/
     migrations/          SQL schema, RLS, functions
-    functions/similarity Edge Function
+    functions/           Edge Functions: similarity, jam-ticket, account
     tests/               pgTAP tests
 ```
-The core crates have no Tauri dependency. That lets them be tested headless and reused unchanged on Android.
+The core crates have no Tauri dependency. That lets them be tested headless and reused unchanged on Android. `melody-audio` and `melody-jam` depend on `melody-core`; `melody-core` depends on neither and drives the engine through its `PlaybackEngine` trait.
 
 ---
 
@@ -141,6 +144,8 @@ trait PlaybackHost { fn start(&self, engine: Arc<dyn PlaybackEngine>); fn stop(&
 | `SecretStore` | `keyring` | Android Keystore-backed encrypted preferences |
 | `MediaControls` | `souvlaki` | `MediaSession` via Kotlin plugin |
 | `PlaybackHost` | The app process | Foreground service (media playback type) that keeps the Rust engine alive with the UI closed |
+
+`SecretStore` values are limited to 2,560 bytes, the Windows Credential Manager maximum. The core stores only small secrets there and refuses a larger one with a message.
 
 On both platforms the first run prompts for folders through `FolderPicker`. No default folder is ever assumed.
 
@@ -204,7 +209,7 @@ const NAV: NavItem[] = [
 ```
 - The UI reads the feature → minimum-tier map (§8.2) at startup and caches it.
 - A single `useAccess(feature)` hook decides whether a control is enabled or shows the sign-in splash.
-- A single `canPlay(track)` check guards every play action. It looks at tier, availability and source status.
+- The core decides whether a track can play, from tier, availability and source status, and reports it as `Track.availability`. The same rule applies to play actions from the UI, media keys and queue advance.
 
 ### 4.4 Views
 | View | Content |
@@ -243,7 +248,7 @@ New components:
 - `QrCode`
 
 ### 4.6 State Flow
-- The core owns all state. The UI subscribes to core events and keeps Zustand mirrors:
+- The core owns all state. IPC payload types are generated from Rust, and CI fails when the committed output is stale. The UI subscribes to core events and keeps Zustand mirrors:
   - `usePlayerStore`: playback state, position, now playing.
   - `useQueueStore`: entries, current index, shuffle/repeat.
   - `useScanStore`: scan progress.
@@ -261,10 +266,10 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Area | Commands | Events |
 |---|---|---|
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
-| Library | `library_tracks(query)`, `library_albums`, `library_artists`, `library_folder(path)`, `track_get(id)`, `artwork_get(id, size)` | — |
+| Library | `library_tracks(query)`, `library_albums`, `library_artists`, `library_folder(path)`, `track_get(id)` | — |
 | Search | `search(query, scopes)` (library results returned immediately; remote results as events) | `search:remote_results` |
 | Playback | `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
-| Queue | `queue_get`, `queue_play_list(trackRefs, startIndex)`, `queue_add`, `queue_play_next`, `queue_move`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist` | `queue:changed` |
+| Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add`, `queue_play_next`, `queue_move`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist` | `queue:changed` |
 | Playlists | `playlists_list`, `playlist_get`, `playlist_create`, `playlist_update`, `playlist_delete`, `playlist_add`, `playlist_remove`, `playlist_move`, `playlist_export`, `playlist_import`, `favorite_toggle` | `playlists:changed` |
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
 | Sources | `sources_list`, `source_add`, `source_update`, `source_remove`, `source_refresh`, `presets_list`, `preset_toggle` | `sources:status` |
@@ -273,8 +278,10 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Lyrics | `lyrics_get(trackId)` | — |
 | Radio | `radio_search(filters)`, `radio_play(stationId)`, `radio_favorites`, `radio_favorite_toggle` | `radio:metadata` |
 | Jam | `jam_start`, `jam_end`, `jam_join(code)`, `jam_leave`, `jam_add(ref)`, `jam_remove(entryId)`, `jam_move`, `jam_kick(userId)`, `jam_host_library(query)` | `jam:state`, `jam:transfer`, `jam:ended` |
-| Auth | `auth_session_get`, `auth_session_set`, `auth_session_clear` (keychain-backed storage for supabase-js) | `auth:deeplink` |
+| Auth & account | `auth_sign_up`, `auth_sign_in_password`, `auth_sign_in_magic_link`, `auth_sign_in_google`, `auth_sign_out`, `auth_state` (never returns tokens), `account_update`, `account_delete` | `auth:changed` |
 | Settings | `settings_get`, `settings_set(key, value)`, `settings_reset` | `settings:changed` |
+
+Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3.
 
 ---
 
@@ -287,12 +294,13 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
   - Walk each folder.
   - Compare `(path, size, mtime)` with the index.
   - Parse only new or changed files with `lofty`.
-  - Mark files that no longer exist as removed.
+  - Detect moves: a vanished file and a new one with the same size, modification time and `track_key`, matched one to one, keep the same file id.
+  - Mark other files that no longer exist as removed.
 - On desktop, apply `notify` events, debounced by 2 s, while the app runs.
 - Mark a folder unreachable when its root cannot be accessed. Its tracks become `unavailable` rather than being deleted.
 - Extract embedded artwork, or folder images (`cover|folder|front.{jpg,png}`), into a content-addressed thumbnail cache (64, 300 and 640 px).
 - Index each nested file once: keep folders as given, and de-duplicate files by canonical path.
-- Record skipped files (corrupt, unsupported, permission denied) in a scan report.
+- Record skipped files (corrupt, unsupported, permission denied) in a scan report. Files that declare HE-AAC are listed as unsupported.
 - Write in batches of 500 inside transactions, emitting progress events.
 
 **Rules:**
@@ -304,18 +312,19 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 ### 6.2 Track Identity & Resolution
 Every track, whatever its origin, gets a **track key** used for matching across sources, moved files, imports and Jam:
 ```
-track_key = sha1( norm(primary_artist) | norm(title) | round(duration_s / 2) )
-norm(s)   = lowercase, Unicode NFKD with diacritics stripped, remove bracketed qualifiers
-            ("(Remastered 2011)", "[Live]", "feat. …"), collapse punctuation and whitespace
+track_key = sha1( norm(primary_artist) | norm(title) )
+norm(s)   = lowercase, Unicode NFKD with diacritics stripped, remove featured-artist credits
+            and remaster labels, collapse punctuation and whitespace
 ```
+Qualifiers that name a different version ("Live", "Remix", "Acoustic", "Edit") stay in the key. Two tracks match by key only when their durations are within 3 s of each other, or either duration is unknown.
 If present, the MusicBrainz recording ID (`mbid`) from tags or the source is stored and preferred for matching.
 
-**Reference resolution:** playlist, queue and Jam entries store a `TrackRef`. It is resolved in this order:
+**Reference resolution:** playlist entries store a `TrackRef`. Queue and Jam entries store a `MediaRef`, which is a `TrackRef`, a Jam upload, a Jam URL or a radio station (§7). A `TrackRef` is resolved in this order:
 1. The exact source reference: local file id, or source id plus item id.
-2. For a local reference whose file is gone: another library file with the same `mbid`, then the same `track_key`. This covers moved files.
+2. For a local reference whose file is gone: another library file with the same `mbid`, then the same `track_key`. This covers files the scanner could not match as moved.
 3. Unavailable.
 
-**Matching** (recommendations, autofill, imports) uses `mbid` first, then `track_key`. If duration is unknown, it falls back to normalised artist and title. When several sources match, preference order is: library, offline cache, catalog source, preset source.
+**Matching** (recommendations, autofill, imports) uses `mbid` first, then `track_key`. When several sources match, preference order is: library, offline cache, catalog source, preset source.
 
 ### 6.3 Catalog Sources
 **Adapter interface:**
@@ -346,6 +355,11 @@ trait CatalogAdapter: Send + Sync {
 - Secrets are stored under the key `melody/source/{source_id}`.
 - Status (`online`, `unreachable`, `auth_failed`, `invalid`) is updated on each refresh and stream failure.
 - Allowed URL schemes: `https`, or `http` only to RFC 1918, link-local or loopback addresses.
+- Fetch rules, applied to every URL taken from a manifest, source or Jam peer, and to every redirect:
+  - Credentials and custom headers are sent only to the origin (scheme, host and port) of the configured source URL.
+  - Addresses are checked after DNS resolution, and the connection uses the checked address.
+  - Private, link-local and loopback addresses are allowed only when the configured source URL is itself on one.
+- `shareable_url` returns a URL only when it needs no credentials and resolves to a public address. Otherwise a Jam guest uploads the file.
 - Each manifest is limited to 200,000 entries and 50 MB per part.
 - Refresh runs on startup (staggered), on demand, and every 6 hours while the app runs.
 
@@ -353,38 +367,44 @@ trait CatalogAdapter: Send + Sync {
 1. The user picks a folder under a scan folder, an output directory and an optional base URL.
 2. The generator reads tracks from the index; it does not reparse files.
 3. Optionally, it extracts artwork into `<out>/.melody/art/<hash>.jpg`.
-4. It writes `<out>/melody-manifest.json` (§9), with URLs relative to the manifest location, or absolute when a base URL is given. Above 20,000 tracks it splits the manifest into parts.
+4. It writes `<out>/melody-manifest.json` (§9), with URLs relative to the manifest location, or absolute when a base URL is given. Each path segment is percent-encoded. Above 20,000 tracks it splits the manifest into parts.
 5. No file is copied, moved or sent anywhere. Publishing is up to the user.
 
 ### 6.5 Playback Engine
 **Structure:**
 ```mermaid
 graph LR
-    SRC["Source reader (file / HTTP range / cache / Jam temp)"] --> DEC["Decoder (symphonia / opus)"]
-    DEC --> RG["Gain (volume, ReplayGain)"]
+    SRC["Source reader (file / HTTP / cache / Jam temp)"] --> DEC["Decoder (symphonia / opus)"]
+    DEC --> RG["ReplayGain"]
     RG --> RS["Resampler (rubato)"]
     RS --> RB["Ring buffer (~500 ms)"]
-    RB --> OUT["cpal output stream"]
+    RB --> VOL["User volume"]
+    VOL --> OUT["cpal output stream"]
     CTRL["Engine controller (tokio task)"] -.-> SRC
     CTRL -.-> DEC
     CTRL -.-> OUT
 ```
 - **Controller:**
-  - Accepts commands: `Load(TrackRef)`, `Play`, `Pause`, `Seek(ms)`, `SetVolume`, `Preload(TrackRef)`, `Stop`.
+  - Accepts commands: `Load(source)`, `Play`, `Pause`, `Seek(ms)`, `SetVolume`, `Preload(source)`, `Stop`.
   - Emits `state`, `position` (4 Hz), `track_ended` and `error`.
-- **Gapless:** the next queue entry is preloaded and its decoder primed 10 s before the current track ends, and samples are handed over without draining the output.
+  - A `source` is a reader plus its format hint and ReplayGain values. The core resolves each `MediaRef` into one, so the engine knows nothing about refs.
+- **Threads:** reading and decoding run on a dedicated thread, not on a tokio task. The output callback takes no locks and does not allocate.
+- **Volume:** user volume and mute are applied in the output callback, so they take effect without waiting for the ring buffer. Pause and seek flush the buffer.
+- **Output device:** the engine plays to the system default device. When the default changes, it reopens the stream at the new device's sample rate and continues from the same position. When the device in use is removed, it moves to the new default and pauses.
+- **Gapless:** the next queue entry is preloaded and its decoder primed 10 s before the current track ends, and samples are handed over without draining the output. A queue change that alters the next entry discards the preload and starts a new one.
 - **HTTP reader:**
   - Range-request based with a read-ahead buffer.
   - Seeking re-requests from the byte offset, using the seek index where the container provides one.
   - Retries 3 times with backoff before reporting an error.
+  - When a server ignores range requests, the reader downloads sequentially into a temporary file and seeks within it, waiting for a position not yet received.
 - **Radio:**
   - Continuous Icecast/SHOUTcast streams; ICY metadata is parsed for now-playing info.
-  - HLS-only stations are filtered out by the directory adapter.
+  - HLS-only and HE-AAC stations are filtered out by the directory adapter.
 - **Media controls:** `MediaControls` receives metadata and state, and routes OS commands back to the controller.
 - **Android:** the same engine runs inside the `PlaybackHost` foreground service, using cpal's AAudio backend.
 
 The engine runs entirely in the Rust core, which provides:
-- Identical format support on every OS.
+- The same format support on every platform.
 - True gapless playback.
 - Credentials that stay in Rust.
 - Playback that continues with no WebView attached, as Android background playback requires.
@@ -395,17 +415,18 @@ The engine runs entirely in the Rust core, which provides:
   - `current_index`
   - `shuffle_order` (a permutation applied to upcoming entries; cleared when shuffle is turned off)
   - `repeat` (off, all, one)
-- **`queue_play_list(refs, start)`:**
+- **`queue_play(scope, start?, shuffle)`:** the core expands the scope (library query, folder, album, artist, playlist, or an explicit list of refs), so large lists do not cross IPC.
   - In replace mode: replaces the entries and starts at `start`.
-  - In add mode: appends, and starts playback only if nothing is playing.
+  - In add mode: appends the selected track, or the whole scope for a play or shuffle action, and starts playback only if nothing is playing.
+  - A scope above 10,000 tracks contributes 10,000 from `start`, or a random 10,000 when shuffled.
 - **Skipping:**
-  - Unplayable entries (`canPlay` false, or a load error) are skipped with a toast.
+  - Unplayable entries (unavailable or locked, or a load error) are skipped with a toast.
   - After 10 consecutive failures, playback stops.
 - **Saving:** playback position is saved every 5 s and on pause or exit, then restored paused on startup.
 - **Limit:** 10,000 entries.
 - **Modes:**
   - **Radio** suspends the queue: the current index and position are kept, and playing from the queue resumes it.
-  - **Jam host mode** swaps in the Jam queue, after snapshotting the regular queue, and restores the snapshot when the Jam ends.
+  - **Jam host mode** swaps in the Jam queue, after snapshotting the regular queue, and restores the snapshot when the Jam ends. If the app starts in `jam_host` mode, the previous run stopped during a Jam: the core restores the snapshot, returns to `queue` mode and deletes the Jam temp folder.
 
 ### 6.7 Playlists
 - **Storage:** stored in `playlists` and `playlist_entries`. Each entry holds a `TrackRef` plus a denormalised `title`, `artist`, `album`, `duration`, `track_key` and `mbid`, so it stays displayable and re-resolvable when the source is gone.
@@ -424,18 +445,20 @@ The engine runs entirely in the Rust core, which provides:
 - The Last.fm API key stays secret on the server.
 - The Edge Function enforces the `recommendations` gate.
 - The core caches responses for 30 days in the `similarity_cache` table.
-- The Edge Function stores nothing. Requests carry only artist and track names or MBIDs.
+- The Edge Function stores no request content, only a per-user request counter in the `rate_limits` table. Requests carry only artist and track names, MBIDs and tag words.
 
 **Edge Function API (`POST /functions/v1/similarity`):**
 ```typescript
-type SimilarityRequest =
+interface SimilarityRequest { queries: SimilarityQuery[] }          // at most 25
+type SimilarityQuery =
   | { kind: 'track';  artist: string; title: string; mbid?: string; limit?: number }
   | { kind: 'artist'; artist: string; mbid?: string; limit?: number }
   | { kind: 'artist_top_tracks'; artist: string; mbid?: string; limit?: number }
   | { kind: 'tag_top'; tags: string[]; limit?: number }          // returns tracks and artists
   | { kind: 'tag_lookup'; words: string[] }                        // which words are known tags
 
-interface SimilarityResponse {
+interface SimilarityResponse { results: SimilarityResult[] }        // same order as the queries
+interface SimilarityResult {
   tracks?:  { artist: string; title: string; mbid?: string; score: number; url?: string }[]
   artists?: { name: string; mbid?: string; score: number; url?: string }[]
   tags?:    string[]
@@ -447,7 +470,7 @@ interface SimilarityResponse {
 - **Merging:**
   - Scores are normalised to 0–1 per provider and combined by maximum, plus a 0.1 bonus when both providers agree.
   - Results are de-duplicated by MBID or normalised name.
-- **Limits:** a per-user rate limit of 60 requests per minute (HTTP 429 with `Retry-After`). Timeout is 2.5 s per provider; partial results are returned when one provider fails.
+- **Limits:** a per-user rate limit of 60 requests per minute, counted in Postgres (HTTP 429 with `Retry-After`). A batch is one request; autofill sends its seed queries as a batch. Timeout is 2.5 s per provider; partial results are returned when one provider fails.
 
 **Track recommendations** (Detailed Track View, artist page, Home):
 1. Request `track` similarity. If there are fewer than 10 results, add `artist`, then `artist_top_tracks` of the top 3 similar artists.
@@ -499,18 +522,18 @@ interface SimilarityResponse {
   3. Embedded `USLT`.
   4. Source lyrics: the manifest `lyrics` URL, or the OpenSubsonic `getLyricsBySongId`.
   5. LRCLIB `GET /api/get` by artist, title, album and duration, falling back to `/api/search`.
-- **Caching:** results are cached in `lyrics_cache`, including "not found" (rechecked after 7 days).
+- **Caching:** results are cached in `lyrics_cache` by `track_key` and duration, including "not found" (rechecked after 7 days).
 - **Rendering:** an LRC parser tolerates multiple timestamps per line, offsets (`[offset:]`) and unsorted lines. Malformed sync falls back to static text. On each `player:position` event, the renderer binary-searches the sorted timestamps for the current line.
 
 ### 6.12 Radio
 - **Directory:** the Radio Browser API, with server discovery through its DNS list, then a random mirror, with failover.
-- **Queries:** search by name, country, language and tag. Results are filtered to codecs the engine supports and `hls = false`.
+- **Queries:** search by name, country, language and tag. Results are filtered to codecs the engine supports and `hls = false`. HE-AAC (`AAC+`) is excluded, based on the codec the directory reports.
 - **Health:** each station is checked on play. A Radio Browser `click` is reported on successful start, as the directory requests.
 - **Storage:** favourites are kept in `radio_favorites` with a station snapshot, so they display offline.
 - **Reconnects:** a dropped stream reconnects with backoff (1, 2, 4, 8 s), then reports an error.
 
 ### 6.13 Jam
-**Model:** in-room. The host's device plays, and all Jam traffic runs directly between devices on the local network. Supabase is used only to register the session, look up a code, and verify identity and tier.
+**Model:** in-room. The host's device plays, and all Jam traffic runs directly between devices on the local network. Supabase is used only to register the session, look up a code, and sign a ticket that proves the guest's identity and tier. A guest's access token never reaches the host.
 
 ```mermaid
 sequenceDiagram
@@ -520,19 +543,22 @@ sequenceDiagram
     H->>H: start LAN server (axum, ephemeral port, rcgen cert)
     H->>S: rpc jam_create(lan_endpoints, cert_fingerprint)
     S-->>H: session_id, join_code
-    G->>S: rpc jam_join(join_code)
-    S-->>G: session_id, lan_endpoints, cert_fingerprint
-    G->>H: WSS connect (pinned cert) + Supabase access token
-    H->>H: verify JWT via JWKS, tier claim, session open
+    H->>S: jam-ticket: get public key
+    G->>S: jam-ticket: join(join_code)
+    S-->>G: session_id, lan_endpoints, cert_fingerprint, ticket
+    G->>H: WSS connect (pinned cert) + ticket
+    H->>H: verify ticket signature, session id, expiry, not kicked
     H-->>G: state snapshot
     G->>H: add {ref} / upload file (HTTPS PUT)
     H-->>G: queue updates (broadcast to all)
 ```
 
+**Jam ticket:** the `jam-ticket` Edge Function calls `jam_join` as the guest, then signs a token holding the guest's user id, display name, avatar URL, tier and the session id, expiring with the session. It is valid for that session only, and the host checks it without contacting the backend.
+
 **Host LAN server:**
 - `wss://<ip>:<port>/jam/{session_id}/ws`: control channel with JSON messages (below).
-- `PUT https://<ip>:<port>/jam/{session_id}/files/{entry_id}`: a guest's file upload, with a bearer token, max 300 MB, streamed to `<temp>/melody-jam/{session_id}/`. The format is sniffed with symphonia before the entry is marked `ready`.
-- `GET https://<ip>:<port>/jam/{session_id}/library?q=`: paged search of the host's library metadata, for "add from host library".
+- `PUT https://<ip>:<port>/jam/{session_id}/files/{entry_id}`: a guest's file upload, with the entry's upload token, max 300 MB, streamed to `<temp>/melody-jam/{session_id}/`. The format is sniffed with symphonia before the entry is marked `ready`.
+- `GET https://<ip>:<port>/jam/{session_id}/library?q=`: paged search of the host's library metadata, for "add from host library". Requires the ticket.
 - **Certificate:** ephemeral and self-signed. Its SHA-256 fingerprint is published in the session row, and guests pin it.
 - **Network exposure:** the server binds to private-network addresses only. On Windows, the first start triggers the firewall prompt, which the UI explains.
 
@@ -553,45 +579,47 @@ type JamAddRef =
 
 type JamServerMsg =
   | { t: 'state'; session: JamSessionState }
+  | { t: 'upload_ready'; clientId: string; entryId: string; token: string }   // to the adding guest only
   | { t: 'entry_added' | 'entry_updated'; entry: JamEntry }      // includes transfer status
   | { t: 'entry_removed'; entryId: string }
   | { t: 'moved'; order: string[] }
   | { t: 'now_playing'; entryId: string; positionMs: number }
   | { t: 'participant'; event: 'joined' | 'left' | 'kicked'; user: JamUser }
-  | { t: 'host_reconnecting'; deadline: string }
   | { t: 'ended'; reason: 'host_ended' | 'host_timeout' | 'host_quit' }
   | { t: 'error'; code: string; message: string }
 ```
 
 **Rules:**
 - **Adding a track:**
-  - For `upload` entries, the host replies with an upload token. The guest then streams the file, read through its own `LibraryFs` or source adapter.
+  - For `upload` entries, the host replies with `upload_ready`. The guest then streams the file, read through its own `LibraryFs` or source adapter.
   - An entry is playable once its state is `ready`.
-  - The host engine plays `url` entries directly and `host` entries from its own library.
+  - The host engine plays `url` entries directly and `host` entries from its own library. A `url` entry must be `https` and resolve to a public address (§6.3).
   - If an entry reaches the front of the queue before it is `ready`, it waits up to 10 s, then is skipped and stays in the list.
 - **Order:** the host is authoritative. Guests apply server messages in order, and each guest message carries a `clientId` for idempotency.
 - **Disconnects:**
   - Guests reconnect automatically with backoff.
-  - If the host's control socket loses network, guests receive `host_reconnecting`. The session ends after 60 s.
+  - Host and guests exchange WebSocket pings every 5 s. A guest that hears nothing for 15 s shows that the host is reconnecting, and treats the session as ended after 60 s. A host that is off the network for 60 s ends the session.
   - If the host app exits, the session ends immediately: guests get `ended`, and the session row is closed by `jam_end` or by expiry.
-- **Cleanup:** when a session ends, the temp folder is deleted, the session row is set to `ended`, and the host's regular queue is restored.
+- **Cleanup:** when a session ends, the temp folder is deleted, the session row is set to `ended`, and the host's regular queue is restored. After a crash this happens at the next start (§6.6).
 - **Limits:** 20 participants; 50 pending uploads per guest; sessions expire 12 h after creation.
 
 ### 6.14 Authentication, Tiers & Gates
 - **Auth:**
-  - Supabase Auth: email/password, magic link and Google OAuth, all using PKCE.
-  - The redirect URL is `melody://auth/callback`, handled by the `deep-link` plugin. The `single-instance` plugin forwards links to the running instance.
-- **Session storage:** supabase-js uses a custom storage adapter backed by `auth_session_*` commands, which store the session in the OS keychain. The core receives the access token for backend and Jam calls.
+  - The Rust core is the Supabase client. It calls Supabase Auth (email/password, magic link and Google OAuth, all using PKCE), Postgres, Storage and the Edge Functions. The WebView holds no tokens; a password typed in the UI is passed once to the core and not stored.
+  - The redirect URL is `melody://auth/callback`, handled by the `deep-link` plugin and passed to the core. The `single-instance` plugin forwards links to the running instance.
+- **Session storage:** only the refresh token is kept in the OS credential store. The access token stays in memory. The user's profile and tier, and the time of the last successful refresh, are cached in `account_cache`.
+- **Offline:** while the backend cannot be reached, the cached tier applies for 30 days after the last successful refresh. A refresh the backend rejects signs the user out at once.
+- **Account deletion:** the `account` Edge Function verifies the caller and, with the service role, deletes their avatar and auth user. The profile and Jam sessions cascade. Local data is kept.
 - **Tier claim:** a Custom Access Token Hook adds a `tier` claim (`registered` | `premium`) from `profiles.tier`. Tier changes apply at the next token refresh, which happens at most every hour.
-- **Unregistered** means no session. The client computes access as `tierRank(session?.tier ?? 'unregistered') >= tierRank(gate.min_tier)`.
+- **Unregistered** means no session. The core computes access as `tierRank(session?.tier ?? 'unregistered') >= tierRank(gate.min_tier)`.
 
 **Enforcement:**
 | Feature | Enforcement |
 |---|---|
 | `recommendations` (incl. autofill) | Server: Edge Function checks the JWT claim against `feature_gates` |
 | `explore` | Server: RLS on `preset_sources` |
-| `jam` | Server: `jam_create` / `jam_join` RPCs check the gate. Host: verifies the guest's JWT and tier claim |
-| `catalog_sources`, `manifest_generation`, `offline_cache`, `online_lyrics`, `radio` | Client only: these call user-owned or public services directly, so the UI enforces them |
+| `jam` | Server: `jam_create` / `jam_join` RPCs check the gate. Host: verifies the guest's ticket |
+| `catalog_sources`, `manifest_generation`, `offline_cache`, `online_lyrics`, `radio` | Client only: these call user-owned or public services directly, so the core enforces them |
 
 ### 6.15 Offline Cache
 - **Location:** `<cache_dir>/tracks/<sha256(source_id:item_id)>`, with the location configurable. Writes go to a `.part` file and are renamed atomically when complete.
@@ -605,6 +633,8 @@ Settings are stored as key/value JSON in the `settings` table. Each change is wr
 ---
 
 ## 7. Data Models
+
+The types are defined in Rust; the TypeScript below is what the UI receives.
 
 ```typescript
 type Origin = 'library' | 'catalog' | 'preset'
@@ -634,7 +664,19 @@ type TrackRef =
   | { origin: 'library'; fileId: string; trackKey: string; mbid?: string }
   | { origin: 'catalog' | 'preset'; sourceId: string; itemId: string; trackKey: string; mbid?: string }
 
-interface QueueEntry { entryId: string; ref: TrackRef; addedAt: string }
+type MediaRef =
+  | TrackRef
+  | { origin: 'jam_upload'; sessionId: string; entryId: string }
+  | { origin: 'jam_url'; url: string }
+  | { origin: 'radio'; stationId: string; url: string }
+
+type PlayScope =
+  | { kind: 'library'; query?: string }
+  | { kind: 'folder'; folderId: string; path: string }
+  | { kind: 'album' | 'artist' | 'playlist'; id: string }
+  | { kind: 'refs'; refs: TrackRef[] }          // at most 10,000
+
+interface QueueEntry { entryId: string; ref: MediaRef; addedAt: string }
 interface QueueState {
   entries: QueueEntry[]
   currentIndex: number
@@ -727,6 +769,9 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 ## 8. Storage
 
 ### 8.1 Local SQLite (`<app_data>/melody.db`, WAL mode)
+- **Access:** one writer thread owns the only writing connection; reads use a pool of read-only connections.
+- **Migrations:** each table is added by the migration for the first feature that uses it.
+
 | Table | Columns (abridged) |
 |---|---|
 | `scan_folders` | `id, folder_ref, display_name, added_at, reachable, last_scan_at` |
@@ -742,12 +787,13 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 | `player_state` | singleton: `current_index, shuffle, shuffle_order_json, repeat, position_ms, mode, saved_queue_json` |
 | `play_history` | `id, track_key, ref_json, played_at, ms_played, completed` |
 | `offline_cache` | `ref_key, path, size, pinned, complete, last_played_at` |
-| `lyrics_cache` | `track_key, kind(synced/static/none), body, source, fetched_at` |
+| `lyrics_cache` | `track_key, duration_s, kind(synced/static/none), body, source, fetched_at` |
 | `similarity_cache` | `request_hash, response_json, fetched_at` |
 | `radio_favorites` | `station_id, snapshot_json, added_at` |
 | `scan_report` | `id, path, reason, at` |
 | `settings` | `key, value_json, updated_at` |
 | `gates_cache` | `feature, min_tier, fetched_at` |
+| `account_cache` | singleton: `user_id, email, display_name, avatar_url, tier, refreshed_at` |
 
 Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `play_history(track_key)`, `play_history(played_at)`.
 
@@ -792,6 +838,13 @@ create table jam_sessions (
   ended_at timestamptz,
   expires_at timestamptz not null default now() + interval '12 hours'
 );
+
+create table rate_limits (
+  user_id uuid not null references auth.users on delete cascade,
+  window_start timestamptz not null,
+  count int not null,
+  primary key (user_id, window_start)
+);
 ```
 
 **Policies and functions:**
@@ -805,9 +858,10 @@ create table jam_sessions (
   - `jam_create(lan_endpoints, cert_fingerprint)`: checks the `jam` gate, ends any active session the caller hosts, and returns `id` and `join_code`.
   - `jam_join(join_code)`: checks the `jam` gate and that the session is active and unexpired, then returns `id`, `lan_endpoints`, `cert_fingerprint` and the host's display name.
   - `jam_end(id)`: host only.
+- **`rate_limits`:** no direct access. The `similarity` function increments it through a service-role function.
+- **Storage bucket `avatars`:** public read. Owners write only under `{user_id}/`. PNG or JPEG, up to 1 MB.
 - **Custom Access Token Hook:** `custom_access_token_hook(event)` adds `tier` from `profiles`.
-- **Scheduled cleanup:** a `pg_cron` job marks expired sessions as ended every 15 minutes.
-- **Signing keys:** asymmetric JWT signing keys are enabled, so Jam hosts can verify tokens through the JWKS endpoint.
+- **Scheduled cleanup:** a `pg_cron` job marks expired sessions as ended and deletes old rate-limit windows every 15 minutes.
 
 **Seed data:**
 - **`feature_gates`:** `catalog_sources`, `manifest_generation`, `offline_cache`, `explore`, `online_lyrics`, `recommendations`, `radio` and `jam`, each with minimum tier `registered`.
@@ -815,10 +869,10 @@ create table jam_sessions (
 
 **Administration:** administrators manage `profiles.tier`, `feature_gates` and `preset_sources` through the Supabase dashboard or SQL with the service role.
 
-**Type generation:** run `supabase gen types typescript > app/src/ipc/database.types.ts` and commit the output as UTF-8.
+**Type generation:** run `supabase gen types typescript > supabase/functions/_shared/database.types.ts` and commit the output as UTF-8.
 
 ### 8.3 Edge Function Secrets
-`LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN` (optional, for higher rate limits).
+`LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN` (optional, for higher rate limits), `JAM_TICKET_PRIVATE_KEY`.
 
 ---
 
@@ -835,7 +889,7 @@ create table jam_sessions (
   "tracks": [
     {
       "id": "b3f1c2…",
-      "url": "Miles Davis/Kind of Blue/01 So What.flac",
+      "url": "Miles%20Davis/Kind%20of%20Blue/01%20So%20What.flac",
       "title": "So What",
       "artist": "Miles Davis",
       "album": "Kind of Blue",
@@ -847,7 +901,7 @@ create table jam_sessions (
       "durationMs": 562000,
       "mbid": "…",
       "artwork": ".melody/art/9a7e….jpg",
-      "lyrics": "Miles Davis/Kind of Blue/01 So What.lrc",
+      "lyrics": "Miles%20Davis/Kind%20of%20Blue/01%20So%20What.lrc",
       "size": 61234567,
       "mime": "audio/flac"
     }
@@ -857,6 +911,7 @@ create table jam_sessions (
 **Rules:**
 - `id` must be unique and stable. The generator uses `sha1(relative path)`.
 - `url`, `artwork`, `lyrics` and `parts` resolve relative to the manifest URL, or to `baseUrl` when it is set.
+- `url`, `artwork`, `lyrics` and `parts` are URL references: path segments are percent-encoded, so that names containing `#`, `?` or `%` resolve.
 - **Required fields:** `id`, `url`, `title`, `artist`. All other fields are optional.
 - **Parts:** part files contain only `{ "tracks": [...] }`.
 - **Invalid entries** are skipped and reported. Unknown fields are ignored, for forward compatibility.
@@ -872,9 +927,9 @@ create table jam_sessions (
 4. If the user skips this step, library views show an empty state with an "Add folder" action.
 
 ### 10.2 Playing a Track From a List
-1. The UI calls `canPlay(track)`; if it fails, a toast or gate splash explains why.
-2. `queue_play_list(refs of visible list, index)` makes the core rebuild the queue according to the queue behaviour.
-3. The engine calls `Load(ref)`, which resolves the ref per §6.2 and opens the source reader (file, cache, or HTTP with credentials from `SecretStore`).
+1. The UI calls `queue_play(scope, start)`. If the track is unavailable or locked, the core refuses and a toast or gate splash explains why.
+2. The core rebuilds the queue according to the queue behaviour.
+3. The core resolves the ref per §6.2, opens the source reader (file, cache, or HTTP with credentials from `SecretStore`) and hands it to the engine with `Load`.
 4. The core emits `player:track_changed` and `queue:changed`; the UI updates the player bar.
 5. 10 s before the end, the engine preloads the next entry. On `track_ended` the core advances, logs `play_history`, and updates OS media controls.
 
@@ -886,7 +941,7 @@ create table jam_sessions (
 
 ### 10.4 Jam: Guest Adds a Local File
 1. The guest picks a track from their own library, and the UI calls `jam_add({ kind: 'upload' })`.
-2. The guest core sends `add` over WSS. The host creates an entry with `transfer: 'pending'` and returns an upload token.
+2. The guest core sends `add` over WSS. The host creates an entry with `transfer: 'pending'` and replies with `upload_ready`.
 3. The guest core streams the file with `PUT /files/{entry_id}`, and the host reports progress to all participants.
 4. The host checks the format and marks the entry `ready`. The host engine plays it from the temp folder when its turn comes.
 5. When the Jam ends, the host deletes the temp folder.
@@ -912,7 +967,7 @@ interface AppError {
 | Online services | Offline, timeout, 429, 5xx | Serve cache if present; otherwise inline unavailable state with retry; exponential backoff (1 s → 30 s) |
 | Gate | Feature requires a higher tier | Gate splash (sign in) or "Not available for your account" |
 | Jam | Host unreachable, transfer failed, file too large | Specific message ("Join from the same Wi-Fi"); entry marked failed |
-| Auth | Bad credentials, expired session | Message from Supabase; on refresh failure fall back to Unregistered features with a sign-in prompt |
+| Auth | Bad credentials, expired session | Message from Supabase; on a rejected refresh fall back to Unregistered features with a sign-in prompt; when unreachable, apply §6.14 Offline |
 
 - Transient failures appear as toasts. View-level failures render inline empty or error states, like the v1 `error.tsx` pattern. A persistent offline indicator appears in the sidebar footer.
 - The core logs to a rotating file at `<app_data>/logs`. Logs carry no tokens or credentials.
@@ -922,20 +977,20 @@ interface AppError {
 ## 12. Security & Privacy
 
 ### 12.1 Security
-- **Secrets:** source credentials and the Supabase session live in the OS credential store. They are never written to SQLite, logs or the WebView's storage.
+- **Secrets:** source credentials and the Supabase refresh token live in the OS credential store. They are never written to SQLite or logs, and tokens never reach the WebView.
 - **Tauri:**
   - The capability allowlist exposes only the documented commands.
   - The CSP disallows remote scripts.
-  - The WebView never fetches catalog URLs directly; media reaches it only as core-provided data (artwork bytes, metadata).
-- **Untrusted input:** manifest, Subsonic, preset and Jam data is validated against schemas and size limits. URL schemes are restricted per §6.3, and Jam file types are sniffed before use.
+  - The WebView never fetches catalog URLs directly; media reaches it only as core-provided data (images through `melodyimg`, metadata).
+- **Untrusted input:** manifest, Subsonic, preset and Jam data is validated against schemas and size limits. URLs and redirects are restricted per §6.3, and Jam file types are sniffed before use.
 - **Jam:**
   - Listens on private-network interfaces only, over TLS with a pinned ephemeral certificate.
-  - Guests authenticate with Supabase JWTs, which the host verifies.
+  - Guests authenticate with session-scoped signed tickets, never their access tokens.
   - Upload tokens are scoped to a single entry.
 - **Backend:**
   - RLS on every table.
   - Tier changes and gates are writable only by the service role.
-  - The Edge Function validates JWTs and rate-limits per user.
+  - Edge Functions validate JWTs; `similarity` rate-limits per user.
 - **Updates:** signed through the Tauri updater.
 
 ### 12.2 Data Leaving the Device
@@ -948,6 +1003,7 @@ interface AppError {
 | Explore / search on presets | Search terms | Preset providers | — |
 | Catalog sources | Requests and credentials | The user's own hosts | — |
 | Jam session registry | Host id, LAN addresses, certificate fingerprint | Supabase | Until expiry (12 h) |
+| Jam ticket | Join code; the ticket carries display name, avatar URL and tier to the host | Supabase, Jam host | No |
 | Jam content | Library metadata (host), audio files (guests) | Jam peers on the LAN only | — |
 
 No audio, library index, playlist, queue or play history is ever sent to Melody's backend.
@@ -958,20 +1014,22 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 
 - **Core unit tests** (`cargo test`):
   - Tag parsing and fallbacks.
-  - Normalisation and `track_key`.
-  - Reference resolution after moves.
+  - Normalisation, `track_key` and duration tolerance.
+  - Move detection and reference resolution.
   - Queue operations (replace/add, shuffle restore, duplicates, removal of the current entry, limits).
   - Playlist ordering and limits.
   - LRC parser.
   - Manifest parser and generator (round trip).
   - Similarity merging and autofill selection.
+  - Offline tier grace period.
+  - Fetch rules: credential scoping, redirects and private addresses.
 - **Scanner tests:** fixture folders with valid, corrupt, untagged, duplicate and nested files. Incremental rescans after add, modify, move and delete. A simulated unreachable folder.
-- **Audio tests:** decode a fixture of every supported format. Gapless join verified sample-exactly on fixture pairs. Seeking accuracy. HTTP reader against `wiremock`, with ranges, stalls and errors.
+- **Audio tests:** decode a fixture of every supported format. Gapless join verified sample-exactly on fixture pairs. Seeking accuracy. Output device change and preload invalidation. HTTP reader against `wiremock`, with ranges, ignored ranges, stalls and errors.
 - **Adapter tests:** `wiremock` fakes of manifest hosts and the Subsonic API, covering pagination, auth failures and malformed data.
-- **Jam tests:** in-process host and multiple guests over loopback, covering join, add (url, upload, host), reorder, guest drop mid-transfer, host timeout and cleanup.
+- **Jam tests:** in-process host and multiple guests over loopback, covering join, add (url, upload, host), reorder, guest drop mid-transfer, ticket rejection, host timeout, crash recovery and cleanup.
 - **Backend tests:**
   - pgTAP: RLS (tier immutability, preset visibility by tier, Jam RPC gate checks).
-  - Deno tests: the Edge Function against mocked Last.fm and ListenBrainz responses, gate denial, and rate limiting.
+  - Deno tests: `similarity` against mocked Last.fm and ListenBrainz responses (gate denial, rate limiting), ticket signing, and account deletion.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
 - **End-to-end:** WebdriverIO with `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
 - **Performance:** benchmarks for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, and control-to-audio latency.
@@ -983,7 +1041,7 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 - **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows.
 - **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
-- **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. The Edge Function is deployed with `supabase functions deploy similarity`.
+- **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. Edge Functions are deployed with `supabase functions deploy`.
 - **Configuration:**
   - The client is built with the Supabase URL and publishable key only.
   - Edge Function secrets live in Supabase.
