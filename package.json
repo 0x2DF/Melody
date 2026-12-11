@@ -1,0 +1,18 @@
+{
+  "name": "melody",
+  "private": true,
+  "packageManager": "pnpm@10.2.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "lint": "pnpm --filter app lint",
+    "test": "pnpm --filter app test",
+    "typecheck": "pnpm --filter app typecheck",
+    "format": "prettier --write app",
+    "format:check": "prettier --check app"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "prettier": "^3.10.2"
+  }
+}
