@@ -1,9 +1,5 @@
 # CLAUDE.md
 
-Melody is a local-first desktop music player for Windows, macOS and Linux, designed so a later Android port reuses the same UI and core.
-
-The repository holds the specifications; there is no application code yet.
-
 ## Working Rules
 
 ### Challenge and confirm
