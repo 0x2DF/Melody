@@ -16,7 +16,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### Phases
 | # | Phase | Result | Status |
 |---|---|---|---|
-| 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟡 |
+| 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟢 |
 | 2 | Local library | Scan folders, browse the library, search it | 🔴 |
 | 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🔴 |
 | 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🔴 |

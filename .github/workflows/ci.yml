@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [master]
+    # Skipped only when every changed file is documentation.
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
 
 permissions:
   contents: read

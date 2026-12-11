@@ -1038,7 +1038,7 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 
 ## 14. Build & Distribution
 
-- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows.
+- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows. A push or pull request that changes only documentation does not run it.
 - **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
 - **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. Edge Functions are deployed with `supabase functions deploy`.
