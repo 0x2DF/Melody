@@ -47,7 +47,12 @@ impl<T: Read + Seek + Send> MediaSource for T {}
 pub type WatchHandle = Box<dyn Send>;
 
 pub trait LibraryFs: Send + Sync {
-    /// Every file under `root`. Entries that cannot be read are returned as errors.
+    /// The folder's identity, separated by `/` with none trailing, with links
+    /// resolved. A file's identity is this plus its relative path, so a folder
+    /// nested in another yields the same identity for the same file.
+    fn canonical(&self, root: &FolderRef) -> Result<String>;
+    /// Every file under `root`. Entries that cannot be read are returned as
+    /// errors whose `details` is their relative path.
     fn walk(&self, root: &FolderRef) -> Result<Box<dyn Iterator<Item = Result<FileEntry>>>>;
     fn open(&self, file: &FileRef) -> Result<Box<dyn MediaSource>>;
     fn stat(&self, file: &FileRef) -> Result<FileStat>;

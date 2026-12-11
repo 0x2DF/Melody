@@ -1,8 +1,14 @@
+mod artwork;
+#[cfg(test)]
+mod bench;
 mod commands;
 mod platform;
+#[cfg(test)]
+mod watch_tests;
 
 use melody_core::db::Database;
 use melody_core::events::EventBus;
+use melody_core::library::Library;
 use melody_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::broadcast::error::RecvError;
@@ -20,6 +26,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .register_uri_scheme_protocol(artwork::SCHEME, artwork::serve)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             melody_core::logging::init(&data_dir.join("logs"))?;
@@ -30,14 +37,34 @@ pub fn run() {
             })?;
             let events = EventBus::new();
             forward_events(app.handle().clone(), &events);
+            let platform = platform::desktop(app.handle().clone());
+            let library = Library::new(
+                db.clone(),
+                events.clone(),
+                platform.library_fs.clone(),
+                data_dir.join("artwork"),
+            );
+            library.start()?;
             app.manage(Settings::new(db, events));
-            app.manage(platform::desktop(app.handle().clone()));
+            app.manage(library);
+            app.manage(platform);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::settings_get,
             commands::settings_set,
-            commands::settings_reset
+            commands::settings_reset,
+            commands::folders_list,
+            commands::folders_add,
+            commands::folders_remove,
+            commands::scan_start,
+            commands::scan_report,
+            commands::library_tracks,
+            commands::library_albums,
+            commands::library_artists,
+            commands::library_folder,
+            commands::track_get,
+            commands::search
         ])
         .run(tauri::generate_context!())
         .expect("error while running Melody");

@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { useScanStore } from '../stores/scan'
+import { useUiStore } from '../stores/ui'
 
 // Radix measures elements, which jsdom does not support.
 globalThis.ResizeObserver ??= class {
@@ -9,4 +11,17 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
-afterEach(cleanup)
+// Virtualised lists render nothing in a viewport with no size.
+Object.defineProperties(HTMLElement.prototype, {
+  clientHeight: { configurable: true, get: () => 800 },
+  clientWidth: { configurable: true, get: () => 1200 },
+})
+
+// Current WebViews return a promise from scrolling.
+HTMLElement.prototype.scrollTo = (() => Promise.resolve()) as typeof HTMLElement.prototype.scrollTo
+
+afterEach(() => {
+  cleanup()
+  useScanStore.setState(useScanStore.getInitialState())
+  useUiStore.setState(useUiStore.getInitialState())
+})

@@ -1,14 +1,17 @@
 use serde::Serialize;
 use serde_json::Value;
+use ts_rs::TS;
 
 /// The error every core operation and IPC command returns (SDS §11).
 /// `message` is shown to the user, so it never carries internal detail.
-#[derive(Debug, Clone, Serialize, thiserror::Error)]
+#[derive(Debug, Clone, Serialize, thiserror::Error, TS)]
+#[ts(export)]
 #[error("{code}: {message}")]
 pub struct AppError {
     pub code: String,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub details: Option<Value>,
     pub retryable: bool,
 }

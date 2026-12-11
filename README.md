@@ -11,6 +11,8 @@ pnpm install
 pnpm dev
 ```
 
+`cargo test` writes the UI's IPC types to `app/src/ipc/generated`; commit them with the Rust change.
+
 Checks run by CI: `pnpm format:check`, `pnpm lint`, `pnpm test`, `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
 `pnpm tauri build --no-bundle`.

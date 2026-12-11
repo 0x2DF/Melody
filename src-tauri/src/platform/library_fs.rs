@@ -25,42 +25,55 @@ fn stat_of(metadata: &Metadata) -> FileStat {
     }
 }
 
-fn walk_error(error: walkdir::Error) -> AppError {
-    let path = error.path().map(|path| path.to_string_lossy().into_owned());
+/// `path` relative to `base`, separated by `/`.
+fn relative(base: &Path, path: &Path) -> String {
+    path.strip_prefix(base)
+        .unwrap_or(path)
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn walk_error(base: &Path, error: walkdir::Error) -> AppError {
+    let path = error.path().map(|path| relative(base, path));
     AppError::new("LIB_UNREADABLE", "A file or folder could not be read.")
         .with_details(path.unwrap_or_default())
 }
 
+fn unreachable_folder() -> AppError {
+    AppError::new("LIB_FOLDER_UNREACHABLE", "This folder cannot be reached.").retryable()
+}
+
 impl LibraryFs for DesktopFs {
+    fn canonical(&self, root: &FolderRef) -> Result<String> {
+        // `dunce` avoids the `\\?\` form where the path does not need it.
+        let path = dunce::canonicalize(&root.0).map_err(|_| unreachable_folder())?;
+        Ok(path
+            .to_string_lossy()
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_owned())
+    }
+
     fn walk(&self, root: &FolderRef) -> Result<Box<dyn Iterator<Item = Result<FileEntry>>>> {
         if !self.is_reachable(root) {
-            return Err(
-                AppError::new("LIB_FOLDER_UNREACHABLE", "This folder cannot be reached.")
-                    .retryable(),
-            );
+            return Err(unreachable_folder());
         }
         let base = Path::new(&root.0).to_path_buf();
         let entries = WalkDir::new(&base).into_iter().filter_map(move |entry| {
             let entry = match entry {
                 Ok(entry) if entry.file_type().is_file() => entry,
                 Ok(_) => return None,
-                Err(error) => return Some(Err(walk_error(error))),
+                Err(error) => return Some(Err(walk_error(&base, error))),
             };
-            let rel_path = entry
-                .path()
-                .strip_prefix(&base)
-                .unwrap_or(entry.path())
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
             Some(
                 entry
                     .metadata()
-                    .map_err(walk_error)
+                    .map_err(|error| walk_error(&base, error))
                     .map(|metadata| FileEntry {
                         file: FileRef(entry.path().to_string_lossy().into_owned()),
-                        rel_path,
+                        rel_path: relative(&base, entry.path()),
                         stat: stat_of(&metadata),
                     }),
             )
@@ -87,6 +100,10 @@ impl LibraryFs for DesktopFs {
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
                 let Ok(event) = event else { return };
+                // Reading a file, as the scanner does, is not a change.
+                if event.kind.is_access() {
+                    return;
+                }
                 for path in event.paths {
                     let file = FileRef(path.to_string_lossy().into_owned());
                     let _ = tx.send(FsEvent { file });
@@ -125,6 +142,23 @@ mod tests {
         assert_eq!(entries[0].rel_path, "album/a.mp3");
         assert_eq!(entries[0].stat.size, 3);
         assert_eq!(DesktopFs.stat(&entries[0].file).unwrap(), entries[0].stat);
+    }
+
+    #[test]
+    fn nested_folders_share_canonical_prefixes() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("inner")).unwrap();
+        let canonical = |path: &Path| {
+            DesktopFs
+                .canonical(&FolderRef(path.to_string_lossy().into_owned()))
+                .unwrap()
+        };
+        let outer = canonical(dir.path());
+        assert!(!outer.contains('\\'));
+        assert_eq!(
+            canonical(&dir.path().join("inner")),
+            format!("{outer}/inner")
+        );
     }
 
     #[test]

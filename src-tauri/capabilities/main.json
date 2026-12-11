@@ -8,6 +8,17 @@
     "core:event:allow-unlisten",
     "allow-settings-get",
     "allow-settings-set",
-    "allow-settings-reset"
+    "allow-settings-reset",
+    "allow-folders-list",
+    "allow-folders-add",
+    "allow-folders-remove",
+    "allow-scan-start",
+    "allow-scan-report",
+    "allow-library-tracks",
+    "allow-library-albums",
+    "allow-library-artists",
+    "allow-library-folder",
+    "allow-track-get",
+    "allow-search"
   ]
 }
