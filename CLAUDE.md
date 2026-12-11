@@ -22,6 +22,10 @@
 - Docs describe the present state only. Do not record "decision A over B", rejected alternatives or change history; integrate the outcome into the relevant section.
 - If code and docs disagree, ask which is correct.
 
+### Implementation status
+- [docs/PLAN.md](docs/PLAN.md) must show the status of the implementation, in the Status column of its Phases table.
+- Update it in the same change as any implementation work: 🟢 is 100% done, 🟡 is more than 0% and less than 100%, 🔴 is 0%.
+
 ## Architecture Invariants
 Details are in the SDS. Raise it with the user before a change breaks any of these.
 

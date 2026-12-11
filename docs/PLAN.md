@@ -12,22 +12,24 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - **Tests with the code.** Each phase adds the tests the SDS testing strategy (§13) describes for its components.
 
 ### Phases
-| # | Phase | Result |
-|---|---|---|
-| 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows |
-| 2 | Local library | Scan folders, browse the library, search it |
-| 3 | Playback & queue | Play local music with a full player bar, queue and media controls |
-| 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics |
-| 5 | Settings & offline polish | Complete offline player |
-| 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates |
-| 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache |
-| 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search |
-| 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill |
-| 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming |
-| 11 | Jam | Same-network shared queue |
-| 12 | Release hardening | Performance, accessibility, end-to-end tests, signed packages and updates |
-| 13 | Re-skin investigation | Evaluated alternative skins and a chosen direction |
-| 14 | Android port (outline) | Android build reusing UI and core |
+| # | Phase | Result | Status |
+|---|---|---|---|
+| 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟡 |
+| 2 | Local library | Scan folders, browse the library, search it | 🔴 |
+| 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🔴 |
+| 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🔴 |
+| 5 | Settings & offline polish | Complete offline player | 🔴 |
+| 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🔴 |
+| 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🔴 |
+| 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🔴 |
+| 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill | 🔴 |
+| 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming | 🔴 |
+| 11 | Jam | Same-network shared queue | 🔴 |
+| 12 | Release hardening | Performance, accessibility, end-to-end tests, signed packages and updates | 🔴 |
+| 13 | Re-skin investigation | Evaluated alternative skins and a chosen direction | 🔴 |
+| 14 | Android port (outline) | Android build reusing UI and core | 🔴 |
+
+**Status key:** 🟢 100% done · 🟡 more than 0% and less than 100% · 🔴 0%
 
 ---
 

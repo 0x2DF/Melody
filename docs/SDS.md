@@ -95,7 +95,7 @@ graph TB
 ### 2.1 Repository Layout
 ```
 Melody/
-  docs/                  SRS.md, SDS.md
+  docs/                  SRS.md, SDS.md, PLAN.md
   app/                   React UI (Vite)
     src/components/      shared UI kit
     src/views/           Home, Search, Explore, Radio, Jam, Library views, Settings
@@ -973,18 +973,15 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
   - pgTAP: RLS (tier immutability, preset visibility by tier, Jam RPC gate checks).
   - Deno tests: the Edge Function against mocked Last.fm and ListenBrainz responses, gate denial, and rate limiting.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
-- **End-to-end:** WebdriverIO with `tauri-driver` on Windows and Linux CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
+- **End-to-end:** WebdriverIO with `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
 - **Performance:** benchmarks for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, and control-to-audio latency.
 
 ---
 
 ## 14. Build & Distribution
 
-- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows, macOS and Linux.
-- **Packages:**
-  - Windows: NSIS/MSI, code-signed.
-  - macOS: DMG, signed and notarised.
-  - Linux: AppImage and deb.
+- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows.
+- **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
 - **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. The Edge Function is deployed with `supabase functions deploy similarity`.
 - **Configuration:**
