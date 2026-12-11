@@ -1,6 +1,10 @@
 import { useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { queuePlay, type PlayScope } from '../ipc/player'
+import { run } from '../run'
+import { ActionMenu } from './ActionMenu'
 import { Artwork } from './Artwork'
+import { queueActions } from './queueActions'
 import { useListVirtualizer } from './useListVirtualizer'
 
 const MIN_CARD = 180
@@ -14,6 +18,8 @@ export interface Card {
   title: string
   subtitle: string
   artworkId?: string
+  /** The tracks the card stands for. */
+  scope: PlayScope
 }
 
 /** A grid of linked cards, virtualised by row. */
@@ -68,7 +74,7 @@ export function CardGrid({
             }}
           >
             {cards.slice(row.index * columns, (row.index + 1) * columns).map((card) => (
-              <div role="listitem" key={card.id}>
+              <div role="listitem" key={card.id} className="group relative">
                 <Link to={card.to} className="hover:bg-hover block rounded-md p-3">
                   <Artwork id={card.artworkId} size={300} kind={kind} className="w-full" />
                   <p className="mt-2 truncate font-semibold" title={card.title}>
@@ -76,6 +82,14 @@ export function CardGrid({
                   </p>
                   <p className="text-muted truncate text-sm">{card.subtitle}</p>
                 </Link>
+                <ActionMenu
+                  label={`Options for ${card.title}`}
+                  className="bg-window/80 absolute top-4 right-4 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                  actions={[
+                    { label: 'Play', onSelect: () => run(queuePlay(card.scope)) },
+                    ...queueActions(card.scope),
+                  ]}
+                />
               </div>
             ))}
           </div>

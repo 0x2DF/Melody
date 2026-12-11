@@ -1,4 +1,5 @@
 import type { Album, Artist, FolderListing, ScanFolder, ScanReportEntry, Track } from './library'
+import type { PlayerState, QueueState } from './player'
 import type { Settings } from './settings'
 import type { Transport } from './transport'
 
@@ -35,7 +36,21 @@ export const mockFolder = (id: string, overrides: Partial<ScanFolder> = {}): Sca
   ...overrides,
 })
 
+export const mockPlayer = (overrides: Partial<PlayerState> = {}): PlayerState => ({
+  status: 'stopped',
+  positionMs: 0,
+  volume: 1,
+  muted: false,
+  shuffle: false,
+  repeat: 'off',
+  ...overrides,
+})
+
 export interface MockLibrary {
+  player: PlayerState
+  queue: QueueState
+  /** Makes the core refuse to reorder. */
+  refuseMoves: boolean
   folders: ScanFolder[]
   tracks: Track[]
   albums: Album[]
@@ -50,6 +65,9 @@ export interface MockLibrary {
 export function createMockTransport(initial: Partial<MockLibrary> = {}) {
   let settings = { ...defaultSettings }
   const library: MockLibrary = {
+    player: mockPlayer(),
+    queue: { entries: [], currentIndex: 0, shuffle: false, repeat: 'off', mode: 'queue' },
+    refuseMoves: false,
     folders: [],
     tracks: [],
     albums: [],
@@ -103,6 +121,32 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     library_folder: ({ folderId, path }) =>
       library.listings[`${folderId}/${path}`] ?? { folderId, path, folders: [], tracks: [] },
     search: ({ query }) => ({ library: matching(query) }),
+    player_get: () => library.player,
+    queue_get: () => library.queue,
+    queue_move: () => {
+      if (library.refuseMoves) {
+        throw { code: 'QUEUE_ENTRY_NOT_FOUND', message: 'Could not reorder.', retryable: false }
+      }
+    },
+    // The player itself is the core's; tests check what it is asked to do.
+    ...Object.fromEntries(
+      [
+        'toggle',
+        'next',
+        'previous',
+        'seek',
+        'set_volume',
+        'set_muted',
+        'set_repeat',
+        'set_shuffle',
+        'queue_play',
+        'queue_add',
+        'queue_play_next',
+        'queue_play_entry',
+        'queue_remove',
+        'queue_clear',
+      ].map((command) => [command, () => undefined]),
+    ),
   }
 
   const transport: Transport = {

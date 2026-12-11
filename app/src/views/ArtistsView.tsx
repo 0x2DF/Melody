@@ -3,6 +3,7 @@ import { CardGrid } from '../components/CardGrid'
 import { Header } from '../components/Header'
 import { Input } from '../components/Input'
 import { LibraryPage } from '../components/LibraryPage'
+import { ScopeActions } from '../components/ScopeActions'
 import { ViewState } from '../components/ViewState'
 import { fold, plural } from '../format'
 import type { Artist } from '../ipc/library'
@@ -30,6 +31,7 @@ function Artists() {
     title: artist.name,
     subtitle: `${plural(artist.albumCount, 'album')} · ${plural(artist.trackCount, 'song')}`,
     artworkId: artist.artworkId,
+    scope: { kind: 'artist' as const, id: artist.id },
   }))
 
   return (
@@ -54,7 +56,8 @@ function Artists() {
             <option value="songs">Most songs</option>
           </select>
         </label>
-        <p className="text-muted text-sm">{plural(cards.length, 'artist')}</p>
+        <p className="text-muted flex-1 text-sm">{plural(cards.length, 'artist')}</p>
+        <ScopeActions scope={{ kind: 'library', query: {} }} shuffleLabel="Shuffle all" />
       </div>
       <CardGrid label="Artists" cards={cards} kind="artist" />
     </>

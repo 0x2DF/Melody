@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { usePlayerStore } from '../stores/player'
+import { useQueueStore } from '../stores/queue'
 import { useScanStore } from '../stores/scan'
 import { useUiStore } from '../stores/ui'
 
@@ -24,4 +26,6 @@ afterEach(() => {
   cleanup()
   useScanStore.setState(useScanStore.getInitialState())
   useUiStore.setState(useUiStore.getInitialState())
+  usePlayerStore.setState(usePlayerStore.getInitialState())
+  useQueueStore.setState(useQueueStore.getInitialState())
 })

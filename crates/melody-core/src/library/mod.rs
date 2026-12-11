@@ -1,7 +1,7 @@
 //! The local library: scan folders, the index over them and search.
 
 mod artwork;
-mod queries;
+pub(crate) mod queries;
 mod scanner;
 mod tags;
 mod worker;

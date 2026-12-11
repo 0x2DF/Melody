@@ -3,6 +3,7 @@
 //! This crate has no Tauri dependency.
 
 pub mod db;
+pub mod engine;
 pub mod error;
 pub mod events;
 pub mod identity;
@@ -10,6 +11,7 @@ pub mod library;
 pub mod logging;
 pub mod model;
 pub mod platform;
+pub mod player;
 pub mod settings;
 mod time;
 

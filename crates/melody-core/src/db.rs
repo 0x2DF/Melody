@@ -18,6 +18,7 @@ use crate::error::{AppError, Result};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_library.sql"),
+    include_str!("../migrations/0003_playback.sql"),
 ];
 
 const READERS: usize = 4;
@@ -196,6 +197,9 @@ mod tests {
             "tracks_fts",
             "artwork",
             "scan_report",
+            "queue_entries",
+            "player_state",
+            "play_history",
         ] {
             assert!(tables.iter().any(|name| name == table), "missing {table}");
         }

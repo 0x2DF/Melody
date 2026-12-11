@@ -81,6 +81,12 @@ impl LibraryFs for DesktopFs {
         Ok(Box::new(entries))
     }
 
+    fn file(&self, root: &FolderRef, rel_path: &str) -> FileRef {
+        let mut path = Path::new(&root.0).to_path_buf();
+        path.extend(rel_path.split('/'));
+        FileRef(path.to_string_lossy().into_owned())
+    }
+
     fn open(&self, file: &FileRef) -> Result<Box<dyn MediaSource>> {
         Ok(Box::new(File::open(&file.0)?))
     }

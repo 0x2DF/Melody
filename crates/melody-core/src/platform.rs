@@ -7,6 +7,7 @@ use std::sync::mpsc::Sender;
 
 use async_trait::async_trait;
 
+pub use crate::engine::PlaybackEngine;
 use crate::error::Result;
 
 /// A user-granted folder: an absolute path on desktop, a tree URI on Android.
@@ -54,6 +55,8 @@ pub trait LibraryFs: Send + Sync {
     /// Every file under `root`. Entries that cannot be read are returned as
     /// errors whose `details` is their relative path.
     fn walk(&self, root: &FolderRef) -> Result<Box<dyn Iterator<Item = Result<FileEntry>>>>;
+    /// The file at `rel_path` (separated by `/`) below `root`.
+    fn file(&self, root: &FolderRef, rel_path: &str) -> FileRef;
     fn open(&self, file: &FileRef) -> Result<Box<dyn MediaSource>>;
     fn stat(&self, file: &FileRef) -> Result<FileStat>;
     /// `None` when the platform cannot watch folders.
@@ -104,9 +107,6 @@ pub trait MediaControls: Send + Sync {
     fn set_state(&self, state: PlaybackState);
     fn on_command(&self, handler: Box<dyn Fn(MediaCommand) + Send>);
 }
-
-/// The playback engine, as seen by whatever keeps it running.
-pub trait PlaybackEngine: Send + Sync {}
 
 /// Keeps the process playing.
 pub trait PlaybackHost: Send + Sync {

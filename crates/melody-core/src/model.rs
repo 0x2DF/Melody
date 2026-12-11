@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum Origin {
@@ -12,7 +12,7 @@ pub enum Origin {
     Preset,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum Availability {
@@ -23,7 +23,7 @@ pub enum Availability {
     Locked,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, optional_fields)]
 pub struct Track {
@@ -207,4 +207,112 @@ pub struct ScanReportEntry {
     pub path: String,
     pub reason: String,
     pub at: i64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Repeat {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum QueueMode {
+    #[default]
+    Queue,
+    Radio,
+    JamHost,
+}
+
+/// The tracks a play or queue action refers to. The core expands it, so long
+/// lists do not cross IPC.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum PlayScope {
+    /// A library list with its filter and order. Paging is ignored.
+    Library {
+        query: TrackQuery,
+    },
+    Album {
+        id: String,
+    },
+    Artist {
+        id: String,
+    },
+    /// Everything below a directory, subfolders included.
+    Folder {
+        folder_id: String,
+        path: String,
+    },
+    /// Exactly these tracks, in this order.
+    Tracks {
+        ids: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QueueItem {
+    pub entry_id: String,
+    pub track: Track,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QueueState {
+    /// In play order.
+    pub entries: Vec<QueueItem>,
+    pub current_index: u32,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub mode: QueueMode,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum PlayerStatus {
+    /// There is nothing to play.
+    #[default]
+    Stopped,
+    Paused,
+    Playing,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct PlayerState {
+    pub status: PlayerStatus,
+    /// Absent exactly when the queue is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<QueueItem>,
+    pub position_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    pub volume: f32,
+    pub muted: bool,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct PlayerPosition {
+    pub position_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
 }

@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router'
 import { Artwork } from '../components/Artwork'
 import { Header } from '../components/Header'
 import { LibraryPage } from '../components/LibraryPage'
+import { ScopeActions } from '../components/ScopeActions'
 import { TrackTable } from '../components/TrackTable'
 import { ViewState } from '../components/ViewState'
 import { formatDuration, plural } from '../format'
@@ -13,7 +14,14 @@ function AlbumTracks({ albumId }: { albumId: string }) {
   return total === undefined ? (
     <ViewState error={error} />
   ) : (
-    <TrackTable label="Tracks" total={total} trackAt={trackAt} onRange={onRange} variant="album" />
+    <TrackTable
+      label="Tracks"
+      total={total}
+      trackAt={trackAt}
+      scope={{ kind: 'library', query: { albumId, sort: 'album' } }}
+      onRange={onRange}
+      variant="album"
+    />
   )
 }
 
@@ -43,7 +51,12 @@ export function AlbumView() {
         {albums.data && !album ? (
           <p className="text-muted px-6">This album is no longer in your library.</p>
         ) : (
-          <AlbumTracks key={id} albumId={id} />
+          <>
+            <div className="px-6 pb-2">
+              <ScopeActions scope={{ kind: 'album', id }} play />
+            </div>
+            <AlbumTracks key={id} albumId={id} />
+          </>
         )}
       </LibraryPage>
     </>

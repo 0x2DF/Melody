@@ -1,3 +1,6 @@
+import type { AppError } from './generated/AppError'
+import type { PlayerPosition } from './generated/PlayerPosition'
+import type { PlayerState } from './generated/PlayerState'
 import type { ScanProgress } from './generated/ScanProgress'
 import type { ScanSummary } from './generated/ScanSummary'
 import type { Settings } from './generated/Settings'
@@ -9,6 +12,10 @@ export interface CoreEvents {
   'scan:progress': ScanProgress
   'scan:finished': ScanSummary
   'library:changed': null
+  'player:state': PlayerState
+  'player:position': PlayerPosition
+  'player:error': AppError
+  'queue:changed': null
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(

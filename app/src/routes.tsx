@@ -12,7 +12,7 @@ import { ViewPlaceholder } from './views/ViewPlaceholder'
 
 const placeholder = (title: string) => <ViewPlaceholder key={title} title={title} />
 
-/** Every view in SDS §4.4. */
+/** The views in SDS §4.4 that are pages; the rest are overlays. */
 export const VIEWS = [
   { path: '/', title: 'Home', element: placeholder('Home') },
   { path: '/search', title: 'Search', element: <SearchView /> },
@@ -28,8 +28,6 @@ export const VIEWS = [
   { path: '/radio', title: 'Radio', element: placeholder('Radio') },
   { path: '/jam', title: 'Jam', element: placeholder('Jam') },
   { path: '/settings', title: 'Settings', element: placeholder('Settings') },
-  { path: '/now-playing', title: 'Now playing', element: placeholder('Now playing') },
-  { path: '/queue', title: 'Queue', element: placeholder('Queue') },
 ]
 
 export const routes: RouteObject[] = [
