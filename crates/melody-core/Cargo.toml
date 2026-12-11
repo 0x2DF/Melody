@@ -10,11 +10,18 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 regex = "1"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 thiserror = "2"
 tokio = { version = "1", features = ["sync"] }
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+lofty = "0.26"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+sha1 = "0.11"
+unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v4"] }
+ts-rs = { version = "12", features = ["serde-json-impl"] }
 
 [dev-dependencies]
 tempfile = "3"
+walkdir = "2"

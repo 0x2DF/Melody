@@ -17,7 +17,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | # | Phase | Result | Status |
 |---|---|---|---|
 | 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟢 |
-| 2 | Local library | Scan folders, browse the library, search it | 🔴 |
+| 2 | Local library | Scan folders, browse the library, search it | 🟢 |
 | 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🔴 |
 | 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🔴 |
 | 5 | Settings & offline polish | Complete offline player | 🔴 |
@@ -102,6 +102,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - First-run welcome screen with "Choose music folders"; skip leads to empty states with "Add folder".
 - Library panel filter chips (Playlists, Albums, Artists, Songs, Folders).
 - Views: Songs (virtualised `TrackTable`), Albums and Artists (card grids), Folders (directory tree), Album and Artist pages with artwork-derived gradient headers.
+- Scan folder management (add, remove, rescan) and the scan report, in the Folders view.
 - `ScanProgress` indicator; scan report view; banners for unreachable folders and empty folders.
 - Search view: debounced input, library results group.
 - `AvailabilityIndicator` on rows.
@@ -109,7 +110,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### Tests
 - Scanner fixtures: valid, corrupt, untagged, duplicate-metadata, nested, moved and deleted files; simulated unreachable folder.
 - `track_key` normalisation and duration tolerance cases; move detection; FTS query cases.
-- Benchmarks: 100,000-file scan and no-change rescan; search latency at 100,000 tracks.
+- Benchmarks: 100,000-file scan and no-change rescan; search latency at 100,000 tracks (`cargo test -p melody --release -- --ignored --nocapture bench`).
 
 **Done when:** a user can pick folders on first run, watch the scan progress, browse every library view, search, and see file changes reflected without a restart, and the scan and search benchmarks meet SRS §5.1.
 
@@ -203,7 +204,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 **Goal:** a complete, robust offline player.
 
-- Settings view with Library, Playback (queue behaviour, gapless, ReplayGain), Shortcuts and Reset sections. Account, Sources, Offline cache and Recommendations sections are added in their phases.
+- Settings view with Library (scan folder management, rescan, scan report), Playback (queue behaviour, gapless, ReplayGain), Shortcuts and Reset sections. Account, Sources, Offline cache and Recommendations sections are added in their phases.
 - Home view: recently played, recently added, Favorites and 100 Most Played shortcuts.
 - Consistent loading, empty and error states per view; toast conventions; offline indicator in the sidebar footer.
 - Keyboard reachability and accessible names for every control built so far; AA contrast check of the theme.

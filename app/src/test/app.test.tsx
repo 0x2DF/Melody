@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createMockTransport, defaultSettings } from '../ipc/mock'
+import { createMockTransport, defaultSettings, mockFolder } from '../ipc/mock'
 import { setTransport } from '../ipc/transport'
 import { createQueryClient } from '../queryClient'
 import { routes, VIEWS } from '../routes'
@@ -11,7 +11,8 @@ import { routes, VIEWS } from '../routes'
 let core: ReturnType<typeof createMockTransport>
 
 beforeEach(() => {
-  core = createMockTransport()
+  // With a folder, the first-run screen stays out of the way.
+  core = createMockTransport({ folders: [mockFolder('Music')] })
   setTransport(core.transport)
 })
 

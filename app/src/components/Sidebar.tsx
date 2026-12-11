@@ -5,6 +5,7 @@ import { useSetSetting, useSettings } from '../useSettings'
 import { Box } from './Box'
 import { cn } from './cn'
 import { Library } from './Library'
+import { ScanProgress } from './ScanProgress'
 import { SidebarItem } from './SidebarItem'
 
 export function Sidebar() {
@@ -25,6 +26,7 @@ export function Sidebar() {
       <Box className="min-h-0 flex-1 overflow-y-auto p-2">
         <Library collapsed={collapsed} />
       </Box>
+      <ScanProgress compact={collapsed} />
       <Box className={cn('flex items-center gap-2 p-2', collapsed && 'flex-col')}>
         <div className="flex-1">
           <SidebarItem

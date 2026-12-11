@@ -40,7 +40,14 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The tests regenerate the IPC types, so start from none to catch leftovers.
       - name: Cargo test
-        run: cargo test --workspace --locked
+        run: |
+          Remove-Item -Recurse -Force app/src/ipc/generated
+          cargo test --workspace --locked
+      - name: Generated IPC types are committed
+        run: |
+          $stale = git status --porcelain -- app/src/ipc/generated
+          if ($stale) { $stale; exit 1 }
       - name: Build app
         run: pnpm tauri build --no-bundle

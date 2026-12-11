@@ -79,7 +79,7 @@ graph TB
 | Core | Rust, `tokio` async runtime |
 | Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through a dedicated libopus-based decoder |
 | Audio output | `cpal` (WASAPI; AAudio on Android), `rubato` for resampling |
-| Tags & artwork | `lofty` |
+| Tags & artwork | `lofty` for tags and embedded pictures; `image` for thumbnails |
 | File system | `walkdir` (scan), `notify` (desktop watch) |
 | Local database | SQLite via `rusqlite` (bundled, FTS5 enabled), schema migrations embedded in the binary |
 | HTTP | `reqwest` (rustls), with range requests for streaming |
@@ -89,7 +89,7 @@ graph TB
 | Jam ticket verification | `jsonwebtoken` with the `jam-ticket` public key |
 | IPC types | `ts-rs`: TypeScript types generated from the Rust definitions |
 | Tauri plugins | `dialog` (folder picker), `deep-link`, `single-instance`, `updater`, `opener` |
-| UI | React 19, TypeScript, Vite, React Router |
+| UI | React 19, TypeScript, Vite, React Router; TanStack Virtual for long lists and grids |
 | UI state | Zustand (mirrors core state; UI-only state such as modals) and TanStack Query (async data via IPC) |
 | Styling & widgets | Tailwind CSS 4, Radix UI (Dialog, Slider, DropdownMenu, ContextMenu, Tooltip), `tailwind-merge`, `react-icons`, `react-hot-toast`, `dnd-kit` |
 | Backend | Supabase: Auth, Postgres with RLS, Edge Functions (Deno); schema managed by migrations in the repo |
@@ -128,6 +128,7 @@ trait LibraryFs: Send + Sync {
     fn stat(&self, file: &FileRef) -> Result<FileStat>;               // size, mtime
     fn watch(&self, root: &FolderRef, tx: Sender<FsEvent>) -> Result<Option<WatchHandle>>;
     fn is_reachable(&self, root: &FolderRef) -> bool;
+    fn canonical(&self, root: &FolderRef) -> Result<String>;          // `/`-separated identity of a folder
 }
 
 trait FolderPicker { async fn pick_folder(&self) -> Result<Option<FolderRef>>; }
@@ -216,7 +217,7 @@ const NAV: NavItem[] = [
 |---|---|
 | Home | Recently played, recently added, Favorites and 100 Most Played shortcuts; for Registered users "Because you played…" and "From your sources" |
 | Search | One input, debounced 250 ms; grouped results (Library, Catalog sources, Preset sources, Stations) |
-| Library: Songs / Albums / Artists / Folders | Track table or card grid with sort, filter, shuffle-all |
+| Library: Songs / Albums / Artists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Folders holds scan folder management (add, remove, rescan), the scan report and a directory tree |
 | Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists |
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
@@ -266,7 +267,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Area | Commands | Events |
 |---|---|---|
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
-| Library | `library_tracks(query)`, `library_albums`, `library_artists`, `library_folder(path)`, `track_get(id)` | — |
+| Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `track_get(id)` | — |
 | Search | `search(query, scopes)` (library results returned immediately; remote results as events) | `search:remote_results` |
 | Playback | `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
 | Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add`, `queue_play_next`, `queue_move`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist` | `queue:changed` |
@@ -281,7 +282,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Auth & account | `auth_sign_up`, `auth_sign_in_password`, `auth_sign_in_magic_link`, `auth_sign_in_google`, `auth_sign_out`, `auth_state` (never returns tokens), `account_update`, `account_delete` | `auth:changed` |
 | Settings | `settings_get`, `settings_set(key, value)`, `settings_reset` | `settings:changed` |
 
-Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3.
+Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3. Library artwork is addressed as `<artwork id>-<size>`.
 
 ---
 
@@ -291,22 +292,25 @@ Images do not cross IPC. The WebView loads artwork, avatars and station icons fr
 **Responsibilities:**
 - Maintain the set of scan folders, granted through `FolderPicker`.
 - Scan incrementally:
-  - Walk each folder.
+  - Walk every folder before changing the index.
   - Compare `(path, size, mtime)` with the index.
   - Parse only new or changed files with `lofty`.
   - Detect moves: a vanished file and a new one with the same size, modification time and `track_key`, matched one to one, keep the same file id.
-  - Mark other files that no longer exist as removed.
-- On desktop, apply `notify` events, debounced by 2 s, while the app runs.
-- Mark a folder unreachable when its root cannot be accessed. Its tracks become `unavailable` rather than being deleted.
+  - Mark other files that no longer exist as removed. Their tracks leave the library, and the file record is kept, so a file restored at the same path regains its id.
+  - Never remove files under a directory that could not be read.
+- Run in the background: at startup, on demand, and on desktop when `notify` reports changes (debounced by 2 s, at most 30 s).
+- Mark a folder unreachable when its root cannot be accessed. Its tracks become `unavailable` rather than being deleted. Reachability is checked every 10 s.
 - Extract embedded artwork, or folder images (`cover|folder|front.{jpg,png}`), into a content-addressed thumbnail cache (64, 300 and 640 px).
-- Index each nested file once: keep folders as given, and de-duplicate files by canonical path.
+- Index each nested file once: keep folders as given, and de-duplicate files by canonical path. Removing a folder keeps, with the same ids, the files that another scan folder also covers. A folder can be added only once.
+- Rescan the artwork of a folder's tracks when its folder image changes.
 - Record skipped files (corrupt, unsupported, permission denied) in a scan report. Files that declare HE-AAC are listed as unsupported.
 - Write in batches of 500 inside transactions, emitting progress events.
 
 **Rules:**
 - The scanner opens files read-only and never writes to scan folders.
 - Supported extensions: `mp3, flac, m4a, aac, alac, ogg, oga, opus, wav, aif, aiff`.
-- Tag fallbacks: artist = "Unknown Artist", album = parent folder name, title = file name.
+- Tag fallbacks: artist = "Unknown Artist", album = parent folder name ("Unknown Album" when there is none), title = file name.
+- Tag text, genre counts and picture sizes are bounded; a file that makes the parser fail is reported and skipped.
 - Album identity: `(album_artist || artist, album, disc set)`. "Various Artists" albums are grouped by album artist.
 
 ### 6.2 Track Identity & Resolution
@@ -496,7 +500,7 @@ interface SimilarityResult {
 - **Library:**
   - An SQLite FTS5 table over `title`, `artist`, `album`, `album_artist`, `genre` and `path_tail`.
   - Uses the `unicode61 remove_diacritics 2` tokenizer and prefix matching on the last token.
-  - Ranked by bm25, with a boost for exact artist or album matches.
+  - Every word of the query must match. Exact artist or album matches come first, then bm25 ranking with titles weighted most. At most 100 results.
   - User catalog sources are mirrored in `source_tracks` and use the same FTS index.
 - **Remote:**
   - Preset adapters and Subsonic `search3` are queried in parallel, with a 3 s timeout each.
@@ -649,6 +653,8 @@ interface Track {
   artist: string
   album?: string
   albumArtist?: string
+  albumId: string            // album identity (§6.1)
+  artistId: string           // the album artist's identity
   trackNo?: number
   discNo?: number
   year?: number
@@ -774,9 +780,9 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 
 | Table | Columns (abridged) |
 |---|---|
-| `scan_folders` | `id, folder_ref, display_name, added_at, reachable, last_scan_at` |
-| `files` | `id, folder_id, rel_path, size, mtime, status(present/removed/unavailable), indexed_at` |
-| `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
+| `scan_folders` | `id, folder_ref, canonical_path, display_name, added_at, reachable, last_scan_at` |
+| `files` | `id, folder_id, rel_path, canonical_path, size, mtime, cover_stamp, status(present/removed/unavailable), indexed_at` |
+| `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
 | `tracks_fts` | FTS5 over `tracks` (external content, keyed by `pk`, kept in step by triggers) |
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
 | `sources` | `id, kind, name, url, is_preset, enabled, config_json, status, sync_token, last_refreshed_at` |
@@ -795,7 +801,7 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 | `gates_cache` | `feature, min_tier, fetched_at` |
 | `account_cache` | singleton: `user_id, email, display_name, avatar_url, tier, refreshed_at` |
 
-Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `play_history(track_key)`, `play_history(played_at)`.
+Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `tracks(album_id)`, `tracks(artist_id)`, one `tracks` index per library sort order, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `play_history(track_key)`, `play_history(played_at)`.
 
 ### 8.2 Supabase (Postgres)
 ```sql
@@ -922,7 +928,7 @@ create table rate_limits (
 
 ### 10.1 First Run
 1. The app starts and finds no `scan_folders`, so it shows the welcome screen with "Choose music folders".
-2. `FolderPicker` returns one or more folders (Android: persisted SAF grants), which are saved to `scan_folders`.
+2. `FolderPicker` returns one folder per pick (Android: a persisted SAF grant), which is saved to `scan_folders`. The welcome screen lists the chosen folders and offers "Add another folder".
 3. `scan_start` emits progress; library views fill in as batches commit.
 4. If the user skips this step, library views show an empty state with an "Add folder" action.
 
@@ -1032,13 +1038,13 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
   - Deno tests: `similarity` against mocked Last.fm and ListenBrainz responses (gate denial, rate limiting), ticket signing, and account deletion.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
 - **End-to-end:** WebdriverIO with `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
-- **Performance:** benchmarks for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, and control-to-audio latency.
+- **Performance:** benchmarks, run on demand, for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, and control-to-audio latency.
 
 ---
 
 ## 14. Build & Distribution
 
-- **CI** (GitHub Actions): lint (clippy, ESLint), test, and build on Windows. A push or pull request that changes only documentation does not run it.
+- **CI** (GitHub Actions): lint (clippy, ESLint), test, stale generated IPC types, and build on Windows. A push or pull request that changes only documentation does not run it.
 - **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
 - **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. Edge Functions are deployed with `supabase functions deploy`.

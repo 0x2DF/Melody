@@ -1,13 +1,38 @@
 //! Key/value JSON settings with a defaults table (SDS §6.16).
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use rusqlite::params;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use ts_rs::TS;
 
 use crate::db::Database;
 use crate::error::{AppError, Result};
 use crate::events::{CoreEvent, EventBus};
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum QueueBehaviour {
+    Replace,
+    Add,
+}
+
+/// The shape of the settings snapshot, from which the UI's type is generated.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, rename = "Settings")]
+pub struct SettingsValues {
+    #[serde(rename = "playback.queueBehaviour")]
+    pub queue_behaviour: QueueBehaviour,
+    #[serde(rename = "playback.gapless")]
+    pub gapless: bool,
+    #[serde(rename = "playback.replayGain")]
+    pub replay_gain: bool,
+    #[serde(rename = "recommendations.enabled")]
+    pub recommendations: bool,
+    #[serde(rename = "ui.sidebarCollapsed")]
+    pub sidebar_collapsed: bool,
+}
 
 /// Every setting and its default. A new value must have the default's JSON type.
 fn defaults() -> Map<String, Value> {
@@ -45,13 +70,12 @@ impl Settings {
     pub fn get_all(&self) -> Result<Map<String, Value>> {
         let defaults = defaults();
         let mut settings = defaults.clone();
-        let connection = self.db.lock();
-        let mut statement = connection.prepare("SELECT key, value_json FROM settings")?;
-        let rows = statement.query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        let rows: Vec<(String, String)> = self.db.read(|connection| {
+            let mut statement = connection.prepare("SELECT key, value_json FROM settings")?;
+            let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
         })?;
-        for row in rows {
-            let (key, text) = row?;
+        for (key, text) in rows {
             let (Some(default), Ok(value)) =
                 (defaults.get(&key), serde_json::from_str::<Value>(&text))
             else {
@@ -76,20 +100,22 @@ impl Settings {
             )
             .with_details(key));
         }
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis() as i64);
+        let now = crate::time::now_ms();
         // A single statement is its own transaction.
-        self.db.lock().execute(
-            "INSERT INTO settings (key, value_json, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT (key) DO UPDATE SET value_json = ?2, updated_at = ?3",
-            params![key, value.to_string(), now],
-        )?;
+        let (key, text) = (key.to_owned(), value.to_string());
+        self.db.write(move |connection| {
+            Ok(connection.execute(
+                "INSERT INTO settings (key, value_json, updated_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (key) DO UPDATE SET value_json = ?2, updated_at = ?3",
+                params![key, text, now],
+            )?)
+        })?;
         self.changed()
     }
 
     pub fn reset(&self) -> Result<Map<String, Value>> {
-        self.db.lock().execute("DELETE FROM settings", [])?;
+        self.db
+            .write(|connection| Ok(connection.execute("DELETE FROM settings", [])?))?;
         self.changed()
     }
 
@@ -105,21 +131,26 @@ impl Settings {
 mod tests {
     use super::*;
 
-    fn settings() -> (Settings, EventBus, Database) {
-        let db = Database::open_in_memory().unwrap();
+    fn settings() -> (Settings, EventBus, Database, tempfile::TempDir) {
+        let (dir, db) = crate::db::temporary();
         let events = EventBus::new();
-        (Settings::new(db.clone(), events.clone()), events, db)
+        (Settings::new(db.clone(), events.clone()), events, db, dir)
+    }
+
+    #[test]
+    fn typed_view_covers_every_setting() {
+        serde_json::from_value::<SettingsValues>(Value::Object(defaults())).unwrap();
     }
 
     #[test]
     fn returns_defaults_when_unset() {
-        let (settings, _, _) = settings();
+        let (settings, _, _, _dir) = settings();
         assert_eq!(settings.get_all().unwrap(), defaults());
     }
 
     #[test]
     fn set_round_trips_and_announces() {
-        let (settings, events, _) = settings();
+        let (settings, events, _, _dir) = settings();
         let mut receiver = events.subscribe();
         settings
             .set("playback.queueBehaviour", json!("add"))
@@ -134,7 +165,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_keys_and_bad_values() {
-        let (settings, _, _) = settings();
+        let (settings, _, _, _dir) = settings();
         let code = |key, value| settings.set(key, value).unwrap_err().code;
         assert_eq!(code("nope", json!(1)), "SETTINGS_UNKNOWN_KEY");
         assert_eq!(
@@ -149,19 +180,20 @@ mod tests {
 
     #[test]
     fn ignores_a_corrupt_stored_value() {
-        let (settings, _, db) = settings();
-        db.lock()
-            .execute(
+        let (settings, _, db, _dir) = settings();
+        db.write(|connection| {
+            Ok(connection.execute(
                 "INSERT INTO settings VALUES ('playback.gapless', '{oops', 0)",
                 [],
-            )
-            .unwrap();
+            )?)
+        })
+        .unwrap();
         assert_eq!(settings.get_all().unwrap(), defaults());
     }
 
     #[test]
     fn reset_restores_defaults() {
-        let (settings, _, _) = settings();
+        let (settings, _, _, _dir) = settings();
         settings.set("ui.sidebarCollapsed", json!(true)).unwrap();
         assert_eq!(settings.reset().unwrap(), defaults());
     }
