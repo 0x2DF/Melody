@@ -8,8 +8,10 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - **Core before UI.** Within a phase, the Rust core and its tests come first, then the IPC commands and events, then the React views.
 - **Platform traits from day one.** File access, folder picking, secrets, media controls and the playback host are traits from Phase 1, with desktop implementations only.
 - **One theme layer.** All visual tokens live in a single theme layer (CSS variables mapped into Tailwind) from the start, so the re-skin investigation in Phase 13 can swap them without touching components.
-- **Windows builds only.** CI, end-to-end tests and packaging target Windows. The code stays cross-platform (the SDS stack and platform traits are unchanged), but no macOS or Linux builds are produced.
+- **Windows only.** CI, end-to-end tests and packaging target Windows. Platform differences stay behind traits, so the Android port can reuse the core.
 - **Tests with the code.** Each phase adds the tests the SDS testing strategy (§13) describes for its components.
+- **Tables with the feature.** Each phase adds the migration for the tables it first uses.
+- **Measure early.** Performance targets are benchmarked in the phase that builds the feature.
 
 ### Phases
 | # | Phase | Result | Status |
@@ -47,7 +49,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### Core infrastructure
 - `AppError { code, message, details, retryable }` and its conversion into IPC errors.
 - Rotating file logger under `<app_data>/logs` with a redaction guard for tokens and credentials.
-- SQLite via `rusqlite` (bundled, FTS5), WAL mode, embedded migration runner. First migration creates every table and index in SDS §8.1.
+- SQLite via `rusqlite` (bundled, FTS5), WAL mode, embedded migration runner. The first migration creates the `settings` table.
 - Platform traits (`LibraryFs`, `FolderPicker`, `SecretStore`, `MediaControls`, `PlaybackHost`) in the core, with desktop implementations in `src-tauri` (`std::fs`/`walkdir`/`notify`, dialog plugin, `keyring`, `souvlaki`, in-process host). `MediaControls` and `PlaybackHost` are stubs until Phase 3.
 - Event bus from core to the Tauri layer, forwarded as Tauri events.
 - Settings store (`settings` table, one transaction per change, defaults table, reset) with `settings_get`, `settings_set`, `settings_reset` and `settings:changed`.
@@ -72,13 +74,19 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 **Goal:** the user chooses folders and gets a browsable, searchable library.
 
+### Foundation changes
+- Reduce the first migration to the `settings` table and delete existing development databases.
+- SQLite access through one writer thread and a pool of read-only connections.
+- Generate IPC TypeScript types from Rust with `ts-rs`; CI check for stale output.
+
 ### Core
+- Migration: `scan_folders`, `files`, `tracks` (library columns), `tracks_fts`, `artwork`, `scan_report`.
 - Scan folder management: add through `FolderPicker`, remove, list; nested folders de-duplicated by canonical path.
-- Incremental scanner: walk, compare `(path, size, mtime)`, parse new and changed files with `lofty`, mark removed files, write in batches of 500 with progress events. Runs in the background.
+- Incremental scanner: walk, compare `(path, size, mtime)`, parse new and changed files with `lofty`, detect moved files, mark removed files, write in batches of 500 with progress events. Runs in the background.
 - Tag fallbacks and album identity rules from SDS §6.1.
 - Normalisation, `track_key` and `mbid` capture (SDS §6.2).
 - Artwork: embedded or folder image, content-addressed thumbnails at 64, 300 and 640 px, dominant colour for view gradients.
-- Scan report for skipped files.
+- Scan report for skipped files, including HE-AAC files.
 - Reachability: unreachable folders mark their tracks unavailable and recover when reachable.
 - `notify` watcher with 2 s debounce.
 - Startup rescan.
@@ -86,7 +94,8 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 ### IPC
 - `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report`; `scan:progress`, `scan:finished`, `library:changed`.
-- `library_tracks`, `library_albums`, `library_artists`, `library_folder`, `track_get`, `artwork_get`.
+- `library_tracks`, `library_albums`, `library_artists`, `library_folder`, `track_get`.
+- `melodyimg` URI scheme for artwork, allowed in the CSP.
 - `search` (library scope only for now).
 
 ### UI
@@ -99,9 +108,10 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 ### Tests
 - Scanner fixtures: valid, corrupt, untagged, duplicate-metadata, nested, moved and deleted files; simulated unreachable folder.
-- `track_key` normalisation cases; FTS query cases.
+- `track_key` normalisation and duration tolerance cases; move detection; FTS query cases.
+- Benchmarks: 100,000-file scan and no-change rescan; search latency at 100,000 tracks.
 
-**Done when:** a user can pick folders on first run, watch the scan progress, browse every library view, search, and see file changes reflected without a restart.
+**Done when:** a user can pick folders on first run, watch the scan progress, browse every library view, search, and see file changes reflected without a restart, and the scan and search benchmarks meet SRS §5.1.
 
 ---
 
@@ -110,24 +120,28 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** play local music with a full set of controls.
 
 ### Playback engine (`melody-audio`)
-- Source readers: local file (through `LibraryFs`). HTTP, cache and Jam readers plug into the same interface later.
+- Source readers: local file (through `LibraryFs`). HTTP, cache and Jam readers plug into the same interface later. The engine receives resolved sources, never refs.
 - Decoding with `symphonia`; Opus through a libopus-based decoder.
-- Gain stage (volume, ReplayGain from tags), `rubato` resampling, ~500 ms ring buffer, `cpal` output.
+- ReplayGain from tags, `rubato` resampling, ~500 ms ring buffer, user volume in the output callback, `cpal` output.
+- Dedicated decode thread; lock-free output callback.
+- Output device handling: follow the default device; pause when the device in use is removed.
 - Controller task: `Load`, `Play`, `Pause`, `Seek`, `SetVolume`, `Preload`, `Stop`; emits state, position at 4 Hz, `track_ended`, errors.
-- Gapless: preload and prime the next entry 10 s before the end; hand over samples without draining output.
+- Gapless: preload and prime the next entry 10 s before the end; hand over samples without draining output; discard the preload when a queue change alters the next entry.
 
 ### Queue (core)
+- Migration: `queue_entries`, `player_state`, `play_history`.
 - Persistent queue (`queue_entries`, `player_state`) with per-entry ids, duplicates allowed, 10,000-entry limit.
-- `queue_play_list` in replace and add modes; play next; add; move; remove (with current-entry rules); clear.
+- `queue_play` over a scope, in replace and add modes, with the 10,000 sampling rule; play next; add; move; remove (with current-entry rules); clear.
 - Shuffle as a permutation of upcoming entries, restored order when turned off; repeat off/all/one.
 - Core-driven advance on `track_ended`; skip unplayable entries with notices; stop after 10 consecutive failures.
 - Position saved every 5 s and on pause/exit; restored paused on startup.
-- `TrackRef` resolution (SDS §6.2), including following moved files.
+- `MediaRef` and `TrackRef` resolution (SDS §6.2), including following moved files.
+- Playability decided in the core (`Track.availability`) for UI actions, media keys and queue advance.
 - Play history logging with the 50% / 4 minute rule.
 - Queue mode field (`queue`, `radio`, `jam_host`) and snapshot/restore support, used in Phases 10 and 11.
 
 ### Platform
-- `MediaControls` via `souvlaki` (SMTC, MPNowPlayingInfoCenter, MPRIS), routing OS commands to the controller.
+- `MediaControls` via `souvlaki` (SMTC), routing OS commands to the controller.
 - `PlaybackHost` desktop implementation.
 
 ### IPC
@@ -136,7 +150,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### UI
 - Player bar: art/title/artist, Favorite placeholder, shuffle/previous/play-pause/next/repeat, `SeekBar` with times, lyrics and queue buttons, volume with mute, options menu (go to album/artist, remove from queue, clear queue; playlist items enabled in Phase 4). Hidden when the queue is empty.
 - `usePlayerStore`, `useQueueStore` mirroring core events.
-- `canPlay(track)` guard on every play action.
+- Unavailable and locked states on every play action.
 - "Play next" and "Add to queue" on every track row and card.
 - Shuffle-all in every library scope, including Folders with subfolders.
 - Current Queue View: history dimmed, now playing, up next, source indicators, drag-to-reorder with `dnd-kit`, remove, empty state, rollback on failed reorder.
@@ -144,7 +158,8 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Keyboard shortcuts for play/pause, next, previous, seek and volume.
 
 ### Tests
-- Decode fixtures for every supported format; sample-exact gapless joins; seek accuracy.
+- Decode fixtures for every supported format; sample-exact gapless joins; seek accuracy; device change; preload invalidation.
+- Benchmarks: control-to-audio latency and local track start time.
 - Queue operations: replace/add, shuffle restore, duplicates, current-entry removal, limits, persistence round trip.
 
 **Done when:** local tracks play gaplessly from any list, the queue survives a restart, OS media keys work and controls respond within 200 ms.
@@ -156,6 +171,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** organise music and read lyrics, all offline.
 
 ### Playlists (core)
+- Migration: `playlists`, `playlist_entries`, `lyrics_cache`.
 - `playlists` and `playlist_entries` with `TrackRef`, denormalised snapshot, `origin`, `added_by`, fractional positions with renumbering.
 - Create, rename, describe, reorder, delete; add, remove, move entries; 2,048-entry limit; confirm-and-keep on clearing.
 - System playlists: Favorites (`favorite_toggle`) and 100 Most Played (read-only view over `play_history`).
@@ -203,20 +219,23 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** sign-in, tiers and feature gates.
 
 ### Supabase (`supabase/`)
-- Migrations for `tier`, `tier_rank`, `profiles`, `feature_gates`, `preset_sources`, `jam_sessions` (SDS §8.2).
+- Migrations for `tier`, `tier_rank`, `profiles`, `feature_gates`, `preset_sources`, `jam_sessions`, `rate_limits` (SDS §8.2).
+- `avatars` storage bucket and policies.
+- `account` Edge Function for account deletion, with Deno tests.
 - RLS and policies: profile ownership, `tier` change trigger, readable gates, tier-gated preset visibility.
 - `auth.users` insert trigger creating profiles.
-- Custom Access Token Hook adding the `tier` claim; asymmetric JWT signing keys enabled.
+- Custom Access Token Hook adding the `tier` claim.
 - Seed data for gates and preset sources.
-- Generated TypeScript types committed to `app/src/ipc/database.types.ts`.
+- Generated database types committed to `supabase/functions/_shared/database.types.ts`.
 - pgTAP tests for tier immutability and preset visibility.
 - Local development with `supabase start`; CI job for migrations and pgTAP.
 
 ### Client
-- supabase-js with a storage adapter over `auth_session_get/set/clear`, keeping the session in the OS credential store.
-- Email/password, magic link and Google sign-in with PKCE; `melody://auth/callback` via `deep-link`, forwarded by `single-instance`; `auth:deeplink` event.
-- Access token handed to the core for backend calls.
-- Session refresh; fallback to Unregistered on refresh failure with a sign-in prompt; offline startup behaviour.
+- Migration: `gates_cache`, `account_cache`.
+- Supabase client in the Rust core; `auth_*` and `account_*` commands and `auth:changed`.
+- Email/password, magic link and Google sign-in with PKCE; `melody://auth/callback` via `deep-link`, forwarded by `single-instance` to the core.
+- Refresh token in the OS credential store; access token in memory only.
+- Session refresh; sign-out on a rejected refresh; 30-day offline grace for the cached tier.
 - Gate loading into `gates_cache`; `useSessionStore`; `useAccess(feature)`; `GateSplash` on gated views (Explore, Radio, Jam).
 - Sidebar profile with display name, avatar and tier; Sign in button when signed out.
 - Account settings: edit display name and avatar, sign out (clears session, will stop any Jam), delete account.
@@ -230,18 +249,19 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** stream from sources the user controls, and keep tracks offline.
 
 ### Sources (core)
+- Migration: `sources`, `source_tracks`, the source columns of `tracks`, and `offline_cache`.
 - `CatalogAdapter` trait and source registry; `sources` and `source_tracks` mirroring into `tracks` and the FTS index.
-- URL scheme validation (https, or http to private/loopback addresses); size and entry limits.
+- Fetch rules (SDS §6.3): scheme validation, credentials only to the source origin, resolved-address checks on every request and redirect; size and entry limits.
 - Manifest adapter: schema validation, parts, relative/absolute URL resolution, conditional GET, auth (basic, bearer, custom headers), partial-invalid reporting.
 - Subsonic adapter: full index via `getArtists`/`getAlbum` or paged `search3`, incremental refresh, token+salt or API-key auth, `stream`, `getLyricsBySongId`.
 - Credentials in `SecretStore` under `melody/source/{id}`.
 - Refresh on startup (staggered), on demand and every 6 hours; status tracking.
 
 ### Streaming
-- HTTP range reader for the engine: read-ahead buffer, seek by byte offset, 3 retries with backoff, play-through-buffer on network loss.
+- HTTP range reader for the engine: read-ahead buffer, seek by byte offset, 3 retries with backoff, play-through-buffer on network loss, sequential download when a server ignores range requests.
 
 ### Manifest generator
-- Folder, output directory and optional base URL; reads from the index; optional artwork extraction; parts above 20,000 tracks; `manifest:progress`.
+- Folder, output directory and optional base URL; reads from the index; optional artwork extraction; percent-encoded paths; parts above 20,000 tracks; `manifest:progress`.
 
 ### Offline cache
 - `offline_cache` table, configurable location, `.part` files with atomic rename.
@@ -257,7 +277,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Catalog and preset entries shown disabled when signed out.
 
 ### Tests
-- `wiremock` fakes of manifest hosts and Subsonic: pagination, auth failures, malformed data. HTTP reader ranges, stalls and errors. Manifest generate/parse round trip.
+- `wiremock` fakes of manifest hosts and Subsonic: pagination, auth failures, malformed data. HTTP reader ranges, ignored ranges, stalls and errors. Fetch rules. Manifest generate/parse round trip, including names with `#`, `?` and `%`.
 
 **Done when:** a manifest generated from one machine's folder, hosted by the user, plays on another machine; a Subsonic server browses and streams; pinned tracks play with the network off.
 
@@ -282,13 +302,15 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** similar music and quick playlist building.
 
 ### Edge Function (`supabase/functions/similarity`)
-- JWT validation and `recommendations` gate check; per-user rate limit (60/min, 429 with `Retry-After`).
+- JWT validation and `recommendations` gate check; per-user rate limit counted in `rate_limits` (60/min, 429 with `Retry-After`).
+- Batched queries, up to 25 per request.
 - Request kinds: `track`, `artist`, `artist_top_tracks`, `tag_top`, `tag_lookup`.
 - Last.fm and ListenBrainz clients with 2.5 s timeouts and partial results; score normalisation, max-merge with agreement bonus, de-duplication.
-- Secrets `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN`; nothing stored.
+- Secrets `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN`; no request content stored.
 - Deno tests with mocked providers, gate denial and rate limiting.
 
 ### Core
+- Migration: `similarity_cache`.
 - Similarity client with 30-day `similarity_cache`.
 - Matching against library, offline cache, catalog and recent preset results (mbid, then `track_key`, then name), with source preference order.
 - Track recommendations with fallbacks (similar artists, then their top tracks); artist recommendations with availability flags.
@@ -308,14 +330,14 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ## 11. Phase 10 – Online Lyrics & Radio
 
 ### Online lyrics
-- LRCLIB lookup (`/api/get`, then `/api/search`) after local and source lyrics; cache including "not found" with 7-day recheck.
+- LRCLIB lookup (`/api/get`, then `/api/search`) after local and source lyrics; cache by `track_key` and duration, including "not found" with 7-day recheck.
 - Source lyrics from manifest `lyrics` URLs and OpenSubsonic.
 
 ### Radio
-- Radio Browser client: DNS-based server discovery, random mirror, failover; search and browse by name, country, language and tag; codec and HLS filtering; click reporting.
+- Radio Browser client: DNS-based server discovery, random mirror, failover; search and browse by name, country, language and tag; codec filtering (including HE-AAC) and HLS filtering; click reporting.
 - Engine radio reader: continuous Icecast/SHOUTcast streams, ICY metadata parsing, reconnect with 1/2/4/8 s backoff.
 - Queue radio mode: suspend the queue, keep index and position, resume on return.
-- `radio_favorites` with station snapshots.
+- Migration: `radio_favorites`, with station snapshots.
 - Radio view: favourites, search, browse; player bar shows station and current song; Stations group in Search.
 
 **Done when:** online lyrics fill gaps, and stations play within 2 s, show now-playing metadata and recover from drops.
@@ -328,20 +350,22 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 ### Backend
 - `jam_create`, `jam_join`, `jam_end` security-definer RPCs with gate checks; `pg_cron` expiry job; pgTAP tests.
+- `jam-ticket` Edge Function: join, ticket signing and public key; `JAM_TICKET_PRIVATE_KEY`.
 
 ### Host (`melody-jam`)
 - `axum` HTTPS/WSS server on private-network interfaces, ephemeral port, `rcgen` self-signed certificate and fingerprint.
-- Guest authentication by Supabase JWT verified against JWKS, including the tier claim.
+- Guest authentication by signed Jam ticket, verified locally.
 - Session state: entries with `addedBy`, transfer state, duplicates; host-authoritative ordering; idempotency by `clientId`.
-- Control messages (SDS §6.13); broadcast within 1 s.
+- Control messages (SDS §6.13), including `upload_ready`; broadcast within 1 s; WebSocket pings.
 - Upload endpoint: per-entry tokens, 300 MB limit, streaming to `<temp>/melody-jam/{session}/`, format sniffing, progress events.
 - Host library listing endpoint.
 - Permissions: host reorders, removes, skips and kicks; guests remove their own entries. 20 participants, 50 pending uploads per guest.
 - Queue `jam_host` mode: snapshot regular queue, play Jam queue (url, upload from temp, host library), 10 s wait for not-ready entries, restore on end.
-- Lifecycle: host reconnecting with 60 s deadline, immediate end on quit, temp folder cleanup, session row closed; end on sign-out.
+- `url` entries limited to public `https` addresses.
+- Lifecycle: 60 s host-loss deadline, immediate end on quit, restore and cleanup at startup after a crash, temp folder cleanup, session row closed; end on sign-out.
 
 ### Guest
-- Join by code: RPC lookup, pinned-certificate WSS connection, automatic reconnect with backoff, "same Wi-Fi" failure message.
+- Join by code: `jam-ticket` lookup, pinned-certificate WSS connection, host-loss detection, automatic reconnect with backoff, "same Wi-Fi" failure message.
 - Adding from own library (upload), own catalog sources (shareable URL or relayed upload), preset sources (URL) and the host's library.
 
 ### UI
@@ -350,7 +374,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Windows firewall prompt explanation; end and kick notifications.
 
 ### Tests
-- In-process host with multiple guests over loopback: join, add (url, upload, host), reorder, guest drop mid-transfer, host timeout, cleanup.
+- In-process host with multiple guests over loopback: join, add (url, upload, host), reorder, guest drop mid-transfer, ticket rejection, host timeout, crash recovery, cleanup.
 
 **Done when:** a host and several guests on one network share a queue, all three add paths work, and ending the Jam restores the host's queue and deletes received files.
 
@@ -358,14 +382,14 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 ## 13. Phase 12 – Release Hardening
 
-- Performance benchmarks and fixes: 100,000-file scan and no-change rescan, FTS latency, 1,000 × 2,048 playlist operations, control-to-audio latency, track start times.
+- Performance pass: rerun the Phase 2 and 3 benchmarks, add 1,000 × 2,048 playlist operations and catalog track start times, and fix regressions.
 - UI responsiveness during scans, refreshes and Jam transfers.
 - Full keyboard and screen-reader pass; WCAG 2.1 AA contrast audit.
 - Security review: capability allowlist, CSP, log redaction, input validation on every untrusted path.
 - End-to-end tests with WebdriverIO and `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add against a mock host, sign-in against a test Supabase project.
 - Packaging: code-signed NSIS/MSI installers for Windows.
 - `tauri-plugin-updater` with signed update manifests.
-- Backend deployment pipeline: migrations via Supabase CLI, `supabase functions deploy similarity`, secrets set in Supabase.
+- Backend deployment pipeline: migrations via Supabase CLI, `supabase functions deploy`, secrets set in Supabase.
 
 **Done when:** signed builds install and update on Windows and every performance target is met.
 
@@ -389,6 +413,8 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ---
 
 ## 15. Phase 14 – Android Port (Outline)
+
+**Known risk, to resolve first:** the design needs the Rust core to keep running in a foreground service with the UI destroyed, while Tauri and its plugins are tied to an Android Activity. Prove this before the rest of the port.
 
 - Android Tauri target building the existing UI and crates.
 - Kotlin plugins implementing the platform traits: SAF `LibraryFs` and `FolderPicker` with persisted URI grants, Keystore `SecretStore`, `MediaSession` `MediaControls`, foreground-service `PlaybackHost`.
