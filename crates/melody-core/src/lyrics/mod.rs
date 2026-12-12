@@ -27,7 +27,7 @@ pub struct LyricsReader {
 }
 
 /// The path of the `.lrc` beside an audio file.
-fn sidecar_path(rel_path: &str) -> String {
+pub(crate) fn sidecar_path(rel_path: &str) -> String {
     let name_start = rel_path.rfind('/').map_or(0, |slash| slash + 1);
     match rel_path[name_start..].rfind('.') {
         Some(dot) => format!("{}.lrc", &rel_path[..name_start + dot]),

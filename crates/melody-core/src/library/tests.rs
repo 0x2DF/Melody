@@ -636,3 +636,76 @@ fn recent_albums_follow_when_a_file_first_arrived_not_when_it_changed() {
     fixture.scan();
     assert_eq!(newest(), ["New", "Old"]);
 }
+
+#[test]
+fn a_generated_manifest_reads_back_as_a_source_naming_the_same_files() {
+    use crate::model::{SourceAuth, SourceKind};
+    use crate::net::runtime;
+    use crate::sources::generate::{ManifestGenerator, ManifestRequest};
+    use crate::sources::testing::{Rig, server};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let fixture = Fixture::new();
+    let names = ["Jazz/50% off.wav", "Jazz/No #1/a; b.wav", "Jazz/é.wav"];
+    for (index, name) in names.iter().enumerate() {
+        let title = format!("Song {index}");
+        fixture.add(name, song(&title, "Ann", "Takes"));
+    }
+    std::fs::write(fixture.path("Jazz/é.lrc"), "[00:00.00]la").unwrap();
+    fixture.add_folder("");
+    fixture.scan();
+    let generator = ManifestGenerator::new(
+        fixture.library.inner.db.clone(),
+        fixture.events.clone(),
+        fixture.fs.clone(),
+        fixture.artwork_dir.clone(),
+    );
+    let mut request = ManifestRequest {
+        folder: fixture.folder_ref("Jazz"),
+        out_dir: fixture.folder_ref(""),
+        base_url: None,
+        artwork: true,
+    };
+    let summary = generator.split(&request, 2).unwrap();
+    assert_eq!((summary.tracks, summary.parts), (3, 2));
+
+    let server = server();
+    for name in ["melody-manifest.json", "melody-manifest.part-2.json"] {
+        let body = std::fs::read(fixture.path(name)).unwrap();
+        let mock = Mock::given(method("GET"))
+            .and(path(format!("/{name}")))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body));
+        runtime().block_on(mock.mount(&server));
+    }
+    let rig = Rig::new();
+    let address = format!("{}/melody-manifest.json", server.uri());
+    let source = rig.add(SourceKind::Manifest, address, SourceAuth::None);
+    rig.refresh(&source.id).unwrap();
+    assert_eq!(rig.source(&source.id).message, None);
+    assert_eq!(rig.column("title"), ["Song 0", "Song 1", "Song 2"]);
+
+    let root = url::Url::from_directory_path(fixture.music.path()).unwrap();
+    let addresses: Vec<(String, Option<String>)> = rig
+        .db
+        .read(|connection| {
+            let mut statement =
+                connection.prepare("SELECT stream_url, lyrics_url FROM source_tracks")?;
+            let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+        .unwrap();
+    assert_eq!(addresses.iter().filter(|(_, l)| l.is_some()).count(), 1);
+    for (stream, lyrics) in addresses {
+        for address in [Some(stream), lyrics].into_iter().flatten() {
+            let relative = address.strip_prefix(&format!("{}/", server.uri())).unwrap();
+            let file = root.join(relative).unwrap().to_file_path().unwrap();
+            assert!(file.is_file(), "{address}");
+        }
+    }
+
+    request.base_url = Some("https://music.example/shared".into());
+    generator.generate(&request).unwrap();
+    let written = std::fs::read_to_string(fixture.path("melody-manifest.json")).unwrap();
+    assert!(written.contains("\"url\":\"https://music.example/shared/50%25%20off.wav\""));
+}

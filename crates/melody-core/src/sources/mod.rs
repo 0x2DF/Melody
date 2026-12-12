@@ -1,7 +1,10 @@
 //! Catalog sources (SDS §6.3): adding and removing them, keeping their tracks
 //! mirrored in the index, and saying how to reach them.
 
+pub(crate) mod generate;
 mod manifest;
+
+pub use generate::{ManifestGenerator, ManifestRequest};
 mod remote;
 mod store;
 mod subsonic;
