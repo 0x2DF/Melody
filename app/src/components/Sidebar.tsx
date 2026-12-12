@@ -6,6 +6,7 @@ import { Box } from './Box'
 import { cn } from './cn'
 import { Library } from './Library'
 import { OfflineIndicator } from './OfflineIndicator'
+import { SidebarProfile } from './Profile'
 import { ScanProgress } from './ScanProgress'
 import { SidebarItem } from './SidebarItem'
 
@@ -30,6 +31,7 @@ export function Sidebar() {
       <ScanProgress compact={collapsed} />
       <Box className="p-2">
         <OfflineIndicator compact={collapsed} />
+        <SidebarProfile collapsed={collapsed} />
         <div className={cn('flex items-center gap-2', collapsed && 'flex-col')}>
           <div className="flex-1">
             <SidebarItem

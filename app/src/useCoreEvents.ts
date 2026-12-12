@@ -1,11 +1,21 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { authState, type AuthState } from './ipc/auth'
 import { onCoreEvent } from './ipc/events'
 import { playerGet } from './ipc/player'
 import { showError } from './notify'
 import { run } from './run'
 import { setPlayer, usePlayerStore } from './stores/player'
 import { useScanStore } from './stores/scan'
+import { setAuth, useSessionStore } from './stores/session'
+import { useUiStore } from './stores/ui'
+
+/** Prompts for a new sign-in when the backend has ended the session. */
+function takeAuth(auth: AuthState) {
+  const ended = auth.sessionEnded && !useSessionStore.getState().auth?.sessionEnded
+  setAuth(auth)
+  if (ended) useUiStore.getState().setSignInOpen(true)
+}
 
 /** Keeps cached queries and mirrors in step with changes the core announces. */
 export function useCoreEvents() {
@@ -20,6 +30,8 @@ export function useCoreEvents() {
         usePlayerStore.setState({ positionMs, durationMs }),
       ),
       onCoreEvent('player:error', showError),
+      onCoreEvent('auth:changed', takeAuth),
+      onCoreEvent('auth:error', showError),
       onCoreEvent('settings:changed', (settings) => client.setQueryData(['settings'], settings)),
       onCoreEvent('scan:progress', (progress) => useScanStore.setState({ progress })),
       onCoreEvent('scan:finished', () => {
@@ -37,6 +49,7 @@ export function useCoreEvents() {
       }),
     ]
     loadPlayer()
+    run(authState().then(takeAuth))
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten())
     }

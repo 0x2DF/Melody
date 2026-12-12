@@ -48,6 +48,15 @@ const COMMANDS: &[&str] = &[
     "playlist_import",
     "favorite_toggle",
     "lyrics_get",
+    "auth_state",
+    "auth_sign_up",
+    "auth_sign_in_password",
+    "auth_sign_in_magic_link",
+    "auth_sign_in_google",
+    "auth_sign_out",
+    "account_update",
+    "account_set_avatar",
+    "account_delete",
 ];
 
 fn main() {

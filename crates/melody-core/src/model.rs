@@ -446,3 +446,91 @@ pub enum Lyrics {
     },
     None,
 }
+
+/// The user's access level (SRS §2), lowest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Tier {
+    Unregistered,
+    Registered,
+    Premium,
+}
+
+/// A feature with a minimum tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Feature {
+    CatalogSources,
+    ManifestGeneration,
+    OfflineCache,
+    Explore,
+    OnlineLyrics,
+    Recommendations,
+    Radio,
+    Jam,
+}
+
+impl Feature {
+    pub const ALL: [Feature; 8] = [
+        Feature::CatalogSources,
+        Feature::ManifestGeneration,
+        Feature::OfflineCache,
+        Feature::Explore,
+        Feature::OnlineLyrics,
+        Feature::Recommendations,
+        Feature::Radio,
+        Feature::Jam,
+    ];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FeatureGate {
+    pub feature: Feature,
+    pub min_tier: Tier,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct UserSession {
+    pub user_id: String,
+    pub email: String,
+    pub display_name: String,
+    /// Served by the `melodyimg` scheme as `avatar_<id>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_id: Option<String>,
+    pub tier: Tier,
+}
+
+/// Who is signed in and what they may use. It never carries a token.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct AuthState {
+    /// False in a build with no backend, where nobody can sign in.
+    pub configured: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<UserSession>,
+    /// The tier that applies now: unregistered when signed out, and when the
+    /// session has not been confirmed for too long.
+    pub tier: Tier,
+    /// Every feature's minimum tier.
+    pub gates: Vec<FeatureGate>,
+    /// False after the backend could not be reached, until it answers again.
+    pub reachable: bool,
+    /// The backend rejected the session; the user should sign in again.
+    pub session_ended: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SignUpOutcome {
+    SignedIn,
+    /// An email with a confirmation link was sent.
+    ConfirmEmail,
+}

@@ -1,7 +1,8 @@
-//! Melody core: storage, the library, settings, events and the platform
+//! Melody core: storage, the library, accounts, settings, events and the platform
 //! interfaces.
 //! This crate has no Tauri dependency.
 
+pub mod accounts;
 pub mod db;
 pub mod engine;
 pub mod error;

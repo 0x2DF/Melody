@@ -1,0 +1,59 @@
+// The local stack (`supabase start`). The hosted project is set up to match:
+// see "Backend" in the README.
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "melody",
+  "api": {
+    "enabled": true,
+    "port": 54321,
+    "schemas": ["public"],
+    "extra_search_path": ["public", "extensions"],
+    "max_rows": 1000
+  },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    "migrations": { "enabled": true },
+    // Seed data is a migration, so a hosted project gets it too.
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": true, "port": 54323 },
+  // Catches the confirmation and sign-in emails: http://127.0.0.1:54324
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "storage": { "enabled": true, "file_size_limit": "1MiB" },
+  "auth": {
+    "enabled": true,
+    "site_url": "melody://auth/callback",
+    "additional_redirect_urls": ["melody://auth/callback"],
+    "jwt_expiry": 3600,
+    "enable_refresh_token_rotation": true,
+    "refresh_token_reuse_interval": 10,
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "minimum_password_length": 8,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "max_frequency": "1s"
+    },
+    "hook": {
+      "custom_access_token": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/public/custom_access_token_hook"
+      }
+    },
+    "external": {
+      // To try Google locally, set "enabled" and provide both variables.
+      "google": {
+        "enabled": false,
+        "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        "skip_nonce_check": false
+      }
+    }
+  },
+  "edge_runtime": { "enabled": true, "policy": "per_worker", "deno_version": 2 },
+  "analytics": { "enabled": false }
+}

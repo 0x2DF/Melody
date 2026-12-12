@@ -53,6 +53,15 @@
     "allow-playlist-export",
     "allow-playlist-import",
     "allow-favorite-toggle",
-    "allow-lyrics-get"
+    "allow-lyrics-get",
+    "allow-auth-state",
+    "allow-auth-sign-up",
+    "allow-auth-sign-in-password",
+    "allow-auth-sign-in-magic-link",
+    "allow-auth-sign-in-google",
+    "allow-auth-sign-out",
+    "allow-account-update",
+    "allow-account-set-avatar",
+    "allow-account-delete"
   ]
 }

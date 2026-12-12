@@ -14,22 +14,22 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - **Measure early.** Performance targets are benchmarked in the phase that builds the feature.
 
 ### Phases
-| # | Phase | Result | Status |
-|---|---|---|---|
-| 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟢 |
-| 2 | Local library | Scan folders, browse the library, search it | 🟢 |
-| 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🟢 |
-| 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🟢 |
-| 5 | Settings & offline polish | Complete offline player | 🟢 |
-| 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🔴 |
-| 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🔴 |
-| 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🔴 |
-| 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill | 🔴 |
-| 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming | 🔴 |
-| 11 | Jam | Same-network shared queue | 🔴 |
-| 12 | Release hardening | Performance, accessibility, end-to-end tests, signed packages and updates | 🔴 |
-| 13 | Re-skin investigation | Evaluated alternative skins and a chosen direction | 🔴 |
-| 14 | Android port (outline) | Android build reusing UI and core | 🔴 |
+| # | Phase | Result | Status | Remaining |
+|---|---|---|---|---|
+| 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟢 | |
+| 2 | Local library | Scan folders, browse the library, search it | 🟢 | |
+| 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🟢 | |
+| 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🟢 | |
+| 5 | Settings & offline polish | Complete offline player | 🟢 | |
+| 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🟡 | [What is left](#remaining-in-phase-6) |
+| 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🔴 | |
+| 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🔴 | |
+| 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill | 🔴 | |
+| 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming | 🔴 | |
+| 11 | Jam | Same-network shared queue | 🔴 | |
+| 12 | Release hardening | Performance, accessibility, end-to-end tests, signed packages and updates | 🔴 | |
+| 13 | Re-skin investigation | Evaluated alternative skins and a chosen direction | 🔴 | |
+| 14 | Android port (outline) | Android build reusing UI and core | 🔴 | |
 
 **Status key:** 🟢 100% done · 🟡 more than 0% and less than 100% · 🔴 0%
 
@@ -230,19 +230,28 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Seed data for gates and preset sources.
 - Generated database types committed to `supabase/functions/_shared/database.types.ts`.
 - pgTAP tests for tier immutability and preset visibility.
-- Local development with `supabase start`; CI job for migrations and pgTAP.
+- Local development with `supabase start`; database and function tests run locally, not in CI.
 
 ### Client
 - Migration: `gates_cache`, `account_cache`.
-- Supabase client in the Rust core; `auth_*` and `account_*` commands and `auth:changed`.
+- Supabase client in the Rust core; `auth_*` and `account_*` commands, `auth:changed` and `auth:error`.
 - Email/password, magic link and Google sign-in with PKCE; `melody://auth/callback` via `deep-link`, forwarded by `single-instance` to the core.
 - Refresh token in the OS credential store; access token in memory only.
 - Session refresh; sign-out on a rejected refresh; 30-day offline grace for the cached tier.
 - Gate loading into `gates_cache`; `useSessionStore`; `useAccess(feature)`; `GateSplash` on gated views (Explore, Radio, Jam).
 - Sidebar profile with display name, avatar and tier; Sign in button when signed out.
 - Account settings: edit display name and avatar, sign out (clears session, will stop any Jam), delete account.
+- A hosted Supabase project with the Google provider, set up as described in the README.
 
 **Done when:** a user can sign up and in by all three methods, gated views show the splash when signed out, and a tier or gate change made in the dashboard reaches the app within an hour.
+
+### Remaining in Phase 6
+- Create the hosted Supabase project and set it up as described under "Hosted project" in the [README](../README.md#hosted-project).
+- Create a Google OAuth client, enable the Google provider and verify Google sign-in, which has only run against mocks.
+- Verify in the running app:
+  - Sign up and sign in by all three methods, with a `melody://` link opening the app from the browser.
+  - Explore, Radio and Jam show the sign-in splash when signed out.
+  - A tier or gate change made in the dashboard arrives within an hour.
 
 ---
 

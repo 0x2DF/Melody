@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { AccountSettings } from '../components/AccountSettings'
 import { Button } from '../components/Button'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { Header } from '../components/Header'
@@ -180,6 +181,9 @@ export function SettingsView() {
           ) : (
             <ViewState error={settings.error} onRetry={settings.refetch} />
           )}
+        </Section>
+        <Section title="Account">
+          <AccountSettings />
         </Section>
         <Section title="Shortcuts">
           <Shortcuts />

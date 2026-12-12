@@ -1,3 +1,4 @@
+import type { AuthState, UserSession } from './auth'
 import type { Album, Artist, FolderListing, ScanFolder, ScanReportEntry, Track } from './library'
 import type { PlayerState, QueueState } from './player'
 import type { Lyrics, Playlist, PlaylistItem } from './playlists'
@@ -65,7 +66,38 @@ export const mockItem = (track: Track, id = `entry-${track.id}`): PlaylistItem =
   addedAt: 1,
 })
 
+export const mockUser = (overrides: Partial<UserSession> = {}): UserSession => ({
+  userId: 'user-1',
+  email: 'ada@example.test',
+  displayName: 'Ada',
+  tier: 'registered',
+  ...overrides,
+})
+
+/** Signed out, or signed in as `user`, with every feature needing an account. */
+export const mockAuth = (user?: UserSession, overrides: Partial<AuthState> = {}): AuthState => ({
+  configured: true,
+  user,
+  tier: user?.tier ?? 'unregistered',
+  gates: (
+    [
+      'catalog_sources',
+      'manifest_generation',
+      'offline_cache',
+      'explore',
+      'online_lyrics',
+      'recommendations',
+      'radio',
+      'jam',
+    ] as const
+  ).map((feature) => ({ feature, minTier: 'registered' })),
+  reachable: true,
+  sessionEnded: false,
+  ...overrides,
+})
+
 export interface MockLibrary {
+  auth: AuthState
   player: PlayerState
   queue: QueueState
   /** Makes the core refuse to reorder. */
@@ -94,6 +126,7 @@ export interface MockLibrary {
 export function createMockTransport(initial: Partial<MockLibrary> = {}) {
   let settings = { ...defaultSettings }
   const library: MockLibrary = {
+    auth: mockAuth(),
     player: mockPlayer(),
     queue: { entries: [], currentIndex: 0, shuffle: false, repeat: 'off', mode: 'queue' },
     refuseMoves: false,
@@ -126,6 +159,12 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     emit('settings:changed', settings)
     return settings
   }
+
+  const setAuth = (auth: AuthState) => {
+    library.auth = auth
+    emit('auth:changed', auth)
+  }
+  const signIn = (email: string) => setAuth(mockAuth(mockUser({ email })))
 
   const matching = (text: string) =>
     library.tracks.filter((track) => track.title.toLowerCase().includes(text.toLowerCase()))
@@ -247,6 +286,21 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
       return created
     },
     lyrics_get: ({ trackId }) => library.lyrics[trackId] ?? { kind: 'none' },
+    auth_state: () => library.auth,
+    auth_sign_up: () => 'confirmEmail',
+    auth_sign_in_password: ({ email, password }) => {
+      if (password === 'wrong') {
+        throw { code: 'AUTH_REJECTED', message: 'Invalid login credentials', retryable: false }
+      }
+      signIn(email)
+    },
+    auth_sign_in_magic_link: () => undefined,
+    auth_sign_in_google: () => undefined,
+    auth_sign_out: () => setAuth(mockAuth()),
+    account_update: ({ displayName }) =>
+      setAuth({ ...library.auth, user: { ...library.auth.user!, displayName } }),
+    account_set_avatar: () => undefined,
+    account_delete: () => setAuth(mockAuth()),
     // The player itself is the core's; tests check what it is asked to do.
     ...Object.fromEntries(
       [

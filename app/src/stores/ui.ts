@@ -22,6 +22,8 @@ interface UiState {
   setQueueOpen: (open: boolean) => void
   detailsOpen: boolean
   setDetailsOpen: (open: boolean) => void
+  signInOpen: boolean
+  setSignInOpen: (open: boolean) => void
   playlistDialog: PlaylistDialog | null
   setPlaylistDialog: (dialog: PlaylistDialog | null) => void
 }
@@ -36,6 +38,8 @@ export const useUiStore = create<UiState>()((set) => ({
   setQueueOpen: (queueOpen) => set({ queueOpen }),
   detailsOpen: false,
   setDetailsOpen: (detailsOpen) => set({ detailsOpen }),
+  signInOpen: false,
+  setSignInOpen: (signInOpen) => set({ signInOpen }),
   playlistDialog: null,
   setPlaylistDialog: (playlistDialog) => set({ playlistDialog }),
 }))

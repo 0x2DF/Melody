@@ -236,6 +236,7 @@ In a track table a row plays through its play button or a double-click. Every ro
 ### 4.5 Shared Components
 These carry over from v1, adapted for the new data model:
 - **Primitives:** `Box`, `Button`, `Input`, `Modal` (on Radix Dialog), `Slider` (on Radix Slider).
+- **Account:** `SignInModal`, `AccountSettings`, `Avatar`, and the profile or Sign in button in the sidebar footer and view headers.
 - **Layout:** `Header` (gradient + navigation), `Sidebar`, `SidebarItem`, `Library` panel.
 - **Track display:** `SongItem` (card), `MediaItem` (row), `LikeButton` (now Favorite), `PlayButton`.
 - **Player:** `Player` / `PlayerContent`.
@@ -264,7 +265,7 @@ New components:
   - `usePlayerStore`: playback state, position, now playing.
   - `useQueueStore`: entries, current index, shuffle/repeat; kept current while the queue is on screen.
   - `useScanStore`: scan progress.
-  - `useSessionStore`: user, tier, gates.
+  - `useSessionStore`: the `AuthState` (user, tier, gates, reachability).
   - `useJamStore`: the active Jam session.
 - User actions call typed IPC commands.
 - Lists and details (library pages, search, playlists, Home) load through TanStack Query, invalidated by core change events.
@@ -303,10 +304,10 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Lyrics | `lyrics_get(trackId)` | — |
 | Radio | `radio_search(filters)`, `radio_play(stationId)`, `radio_favorites`, `radio_favorite_toggle` | `radio:metadata` |
 | Jam | `jam_start`, `jam_end`, `jam_join(code)`, `jam_leave`, `jam_add(ref)`, `jam_remove(entryId)`, `jam_move`, `jam_kick(userId)`, `jam_host_library(query)` | `jam:state`, `jam:transfer`, `jam:ended` |
-| Auth & account | `auth_sign_up`, `auth_sign_in_password`, `auth_sign_in_magic_link`, `auth_sign_in_google`, `auth_sign_out`, `auth_state` (never returns tokens), `account_update`, `account_delete` | `auth:changed` |
+| Auth & account | `auth_state` (never returns tokens), `auth_sign_up`, `auth_sign_in_password`, `auth_sign_in_magic_link`, `auth_sign_in_google`, `auth_sign_out`, `account_update(displayName)`, `account_set_avatar`, `account_delete` | `auth:changed`, `auth:error` |
 | Settings | `settings_get`, `settings_set(key, value)`, `settings_reset` | `settings:changed` |
 
-Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3. Library artwork is addressed as `<artwork id>-<size>`.
+Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3. Library artwork is addressed as `<artwork id>-<size>`, and the signed-in user's avatar as `avatar_<id>`.
 
 ---
 
@@ -649,13 +650,19 @@ type JamServerMsg =
 
 ### 6.14 Authentication, Tiers & Gates
 - **Auth:**
-  - The Rust core is the Supabase client. It calls Supabase Auth (email/password, magic link and Google OAuth, all using PKCE), Postgres, Storage and the Edge Functions. The WebView holds no tokens; a password typed in the UI is passed once to the core and not stored.
-  - The redirect URL is `melody://auth/callback`, handled by the `deep-link` plugin and passed to the core. The `single-instance` plugin forwards links to the running instance.
-- **Session storage:** only the refresh token is kept in the OS credential store. The access token stays in memory. The user's profile and tier, and the time of the last successful refresh, are cached in `account_cache`.
-- **Offline:** while the backend cannot be reached, the cached tier applies for 30 days after the last successful refresh. A refresh the backend rejects signs the user out at once.
-- **Account deletion:** the `account` Edge Function verifies the caller and, with the service role, deletes their avatar and auth user. The profile and Jam sessions cascade. Local data is kept.
-- **Tier claim:** a Custom Access Token Hook adds a `tier` claim (`registered` | `premium`) from `profiles.tier`. Tier changes apply at the next token refresh, which happens at most every hour.
-- **Unregistered** means no session. The core computes access as `tierRank(session?.tier ?? 'unregistered') >= tierRank(gate.min_tier)`.
+  - The Rust core is the Supabase client. It calls Supabase Auth (email/password, magic link and Google OAuth), Postgres, Storage and the Edge Functions. The WebView holds no tokens; a password typed in the UI is passed once to the core and not stored.
+  - Sign-ins that finish through a link use PKCE. The code verifier is kept in the OS credential store, so a link still works after a restart, and one verifier serves every outstanding link until a sign-in succeeds.
+  - A new email address is confirmed through an emailed link before it can sign in.
+  - The redirect URL is `melody://auth/callback`, handled by the `deep-link` plugin and passed to the core. The `single-instance` plugin forwards links to the running instance. A development build registers the scheme itself.
+  - A link is untrusted: it can only complete a sign-in this device started, and its error text is not shown.
+- **Configuration:** the URL and publishable key are built in from `MELODY_SUPABASE_URL` and `MELODY_SUPABASE_KEY`. The URL must be `https`, or `http` to this machine. A build without them works offline and offers no accounts.
+- **Session storage:** only the refresh token is kept in the OS credential store. The access token stays in memory. The user's profile and tier, and the time of the last successful refresh, are cached in `account_cache`, and the gates in `gates_cache`.
+- **Sync:** at startup and every 45 minutes the core refreshes the session and fetches the gates, so a change made by an administrator arrives within an hour. While the backend is unreachable it tries every 5 minutes.
+- **Offline:** while the backend cannot be reached, the cached tier applies for 30 days after the last successful refresh. A refresh the backend rejects signs the user out at once and asks them to sign in again. Signing out works offline.
+- **Avatars:** the app crops a chosen picture to a JPEG of at most 256 px before uploading it. It downloads avatars only from the backend's own `avatars` bucket, re-encodes them and caches them for offline display. A new profile has no picture, including one created through Google.
+- **Account deletion:** the `account` Edge Function (`DELETE`) verifies the caller and, with the service role, deletes their avatar and auth user. The profile and Jam sessions cascade. Local data is kept.
+- **Tier claim:** a Custom Access Token Hook adds a `tier` claim (`registered` | `premium`) from `profiles.tier`, which server-side gates read. Tier changes apply at the next token refresh.
+- **Unregistered** means no session. The core computes access as `tierRank(session?.tier ?? 'unregistered') >= tierRank(gate.min_tier)`. A gate never fetched needs a registered user.
 
 **Enforcement:**
 | Feature | Enforcement |
@@ -821,8 +828,16 @@ interface JamEntry {
 }
 interface TrackMeta { title: string; artist: string; album?: string; durationMs?: number; artworkUrl?: string }
 
-interface UserSession { userId: string; email: string; displayName: string; avatarUrl?: string; tier: 'registered' | 'premium' }
+interface UserSession { userId: string; email: string; displayName: string; avatarId?: string; tier: Tier }
 interface FeatureGate { feature: Feature; minTier: Tier }
+interface AuthState {
+  configured: boolean        // false in a build with no backend
+  user?: UserSession
+  tier: Tier                 // what applies now; unregistered once the offline grace runs out
+  gates: FeatureGate[]
+  reachable: boolean
+  sessionEnded: boolean      // the backend rejected the session
+}
 ```
 
 ---
@@ -912,19 +927,20 @@ create table rate_limits (
 - **`profiles`:**
   - Owners can select and update `display_name` and `avatar_url`.
   - A `before update` trigger rejects changes to `tier` unless made by the service role.
-  - A row is created by an `auth.users` insert trigger.
+  - A row is created by an `auth.users` insert trigger, named from the provider's metadata or the email address.
+  - `display_name` is 1 to 80 characters.
 - **`feature_gates`:** readable by everyone, including anonymous users. Writable by the service role only.
-- **`preset_sources`:** select is allowed when `tier_rank(auth.jwt()->>'tier') >= tier_rank((select min_tier from feature_gates where feature = 'explore'))`. Writable by the service role only.
+- **`preset_sources`:** select is allowed when `tier_rank(auth.jwt()->>'tier') >= tier_rank((select min_tier from feature_gates where feature = 'explore'))`, and denied when that gate is missing. Writable by the service role only.
 - **`jam_sessions`:** no direct table access. Access is only through `security definer` RPCs:
   - `jam_create(lan_endpoints, cert_fingerprint)`: checks the `jam` gate, ends any active session the caller hosts, and returns `id` and `join_code`.
   - `jam_join(join_code)`: checks the `jam` gate and that the session is active and unexpired, then returns `id`, `lan_endpoints`, `cert_fingerprint` and the host's display name.
   - `jam_end(id)`: host only.
 - **`rate_limits`:** no direct access. The `similarity` function increments it through a service-role function.
-- **Storage bucket `avatars`:** public read. Owners write only under `{user_id}/`. PNG or JPEG, up to 1 MB.
+- **Storage bucket `avatars`:** public read by URL. Owners write and list only under `{user_id}/`. PNG or JPEG, up to 1 MB.
 - **Custom Access Token Hook:** `custom_access_token_hook(event)` adds `tier` from `profiles`.
 - **Scheduled cleanup:** a `pg_cron` job marks expired sessions as ended and deletes old rate-limit windows every 15 minutes.
 
-**Seed data:**
+**Seed data** (a migration, so hosted projects get it):
 - **`feature_gates`:** `catalog_sources`, `manifest_generation`, `offline_cache`, `explore`, `online_lyrics`, `recommendations`, `radio` and `jam`, each with minimum tier `registered`.
 - **`preset_sources`:** Jamendo and Internet Archive.
 
@@ -1091,6 +1107,8 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 - **Backend tests:**
   - pgTAP: RLS (tier immutability, preset visibility by tier, Jam RPC gate checks).
   - Deno tests: `similarity` against mocked Last.fm and ListenBrainz responses (gate denial, rate limiting), ticket signing, and account deletion.
+  - Account flow: the core against the local stack, following the emailed links (`pnpm test:stack`).
+  - These need Docker and run locally (`pnpm test:db`, `pnpm test:functions`); CI does not run them.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
 - **End-to-end:** WebdriverIO with `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add (mock host), and sign-in through a test Supabase project.
 - **Performance:** benchmarks, run on demand, for scanning 100,000 synthetic files, FTS query latency, playlist operations with 1,000 × 2,048 entries, local track start time and control-to-audio latency.
@@ -1099,12 +1117,12 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 
 ## 14. Build & Distribution
 
-- **CI** (GitHub Actions): lint (clippy, ESLint), test, stale generated IPC types, and build on Windows. A push or pull request that changes only documentation does not run it.
+- **CI** (GitHub Actions): lint (clippy, ESLint), test, stale generated IPC types, and build on Windows; no backend jobs. A push or pull request that changes only documentation does not run it.
 - **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
 - **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. Edge Functions are deployed with `supabase functions deploy`.
 - **Configuration:**
-  - The client is built with the Supabase URL and publishable key only.
+  - The client is built with the Supabase URL and publishable key only (§6.14).
   - Edge Function secrets live in Supabase.
   - No other secrets are shipped.
 

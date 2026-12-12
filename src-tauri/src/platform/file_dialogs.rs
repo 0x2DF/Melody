@@ -39,8 +39,7 @@ impl FileDialogs for DialogFiles {
             return Ok(None);
         };
         let path = path_of(file)?;
-        let too_big =
-            || AppError::new("FILE_TOO_LARGE", "That file is too large to be a playlist.");
+        let too_big = || AppError::new("FILE_TOO_LARGE", "That file is too large.");
         let mut bytes = Vec::new();
         // Reading one byte more than allowed shows the file is too large.
         std::fs::File::open(&path)?
