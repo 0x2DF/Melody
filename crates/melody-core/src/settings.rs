@@ -51,17 +51,12 @@ pub const SKIN: &str = "ui.skin";
 
 /// The skins the UI can wear, the first being the default. The UI holds their
 /// looks and the app crate their icons.
-pub const SKINS: [&str; 12] = [
-    "classic",
-    "neon",
+pub const SKINS: [&str; 7] = [
+    "evergreen",
     "liner",
-    "concrete",
     "phosphor",
     "tidepool",
-    "bubblegum",
-    "walnut",
     "blueprint",
-    "riso",
     "aurora",
     "deco",
 ];

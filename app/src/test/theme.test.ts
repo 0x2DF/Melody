@@ -3,7 +3,7 @@ import skins from '../styles/skins.css?raw'
 import { describe, expect, it } from 'vitest'
 import { SKINS, skinIcon } from '../skins'
 
-/** A skin's declarations over Classic's, which it inherits. */
+/** A skin's declarations over Evergreen's, which it inherits. */
 function tokens(id: string) {
   const block = (css: string, selector: string) => {
     const start = css.indexOf(`${selector} {`)
@@ -15,7 +15,7 @@ function tokens(id: string) {
   }
   return {
     ...block(base, ':root'),
-    ...(id === 'classic' ? {} : block(skins, `:root[data-skin='${id}']`)),
+    ...(id === 'evergreen' ? {} : block(skins, `:root[data-skin='${id}']`)),
   }
 }
 
@@ -68,7 +68,7 @@ describe.each(SKINS.map((skin) => skin.id))('%s skin contrast', (id) => {
 
   it('keeps header text readable over its own and any artwork colour', () => {
     const strength = parseFloat(skin['header-strength']) / 100
-    // Classic shows artwork colours at full strength, which only white text suits.
+    // Evergreen shows artwork colours at full strength, which only white text suits.
     for (const header of [skin.header, ...ARTWORK]) {
       const shown = blend(rgb(header), colour('panel'), strength)
       expect(contrast(colour('text'), shown), header).toBeGreaterThanOrEqual(4.5)
@@ -93,8 +93,7 @@ describe.each(SKINS.map((skin) => skin.id))('%s skin contrast', (id) => {
 })
 
 describe('skins', () => {
-  it('are at least ten besides Classic, each with its own look and icon', () => {
-    expect(SKINS.length).toBeGreaterThanOrEqual(11)
+  it('each have their own look and icon', () => {
     const looks = SKINS.map(({ id }) => JSON.stringify(tokens(id)))
     expect(new Set(looks).size).toBe(SKINS.length)
     const icons = SKINS.map(({ id }) => skinIcon(id))

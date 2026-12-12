@@ -2,7 +2,7 @@
 @import './skins.css';
 
 /* The theme layer (SDS §4.1). Components use only these tokens, so a skin is a
-   different set of values here. These are the Classic skin and the defaults of
+   different set of values here. These are the Evergreen skin and the defaults of
    every other (skins.css). */
 :root {
   --melody-window: #000000;

@@ -81,8 +81,8 @@ When an Unregistered user opens a gated view, the system SHALL show a sign-in sp
 ## 3. Application Layout & Look and Feel
 
 ### 3.1 Visual Style
-- The default skin, Classic, is a dark theme: near-black window, dark neutral content panels, a single green accent colour, rounded panels and a clean sans-serif typeface.
-- The user can choose among Classic and at least ten other skins (Requirement 20). A skin changes colours, typeface, shapes, borders, textures and the app icon; layout and views are the same in all of them.
+- The default skin, Evergreen, is a dark theme: near-black window, dark neutral content panels, a single green accent colour, rounded panels and a clean sans-serif typeface.
+- The user can choose among Evergreen, Liner Notes, Phosphor, Tidepool, Blueprint, Aurora and Gilded Deco (Requirement 20). A skin changes colours, typeface, shapes, borders, textures and the app icon; layout and views are the same in all of them.
 - Gradient view headers.
 - Album art leads: card grids for albums, artists, playlists and stations; compact rows for tracks.
 
@@ -506,7 +506,7 @@ The same views adapt to a phone layout:
    - **Reset:** restore all settings to defaults.
 2. Settings SHALL be saved immediately and survive crashes. An interrupted change SHALL leave the last saved value.
 3. Resetting to defaults SHALL require confirmation and SHALL NOT delete playlists or scan folders.
-4. Each skin SHALL have its own app icon, shown on the running window's title bar, taskbar button and task switcher entry. The installed executable and its shortcuts keep the Classic icon.
+4. Each skin SHALL have its own app icon, shown on the running window's title bar, taskbar button and task switcher entry. The installed executable and its shortcuts keep the Evergreen icon.
 5. Every skin SHALL meet WCAG 2.1 AA contrast.
 
 ---

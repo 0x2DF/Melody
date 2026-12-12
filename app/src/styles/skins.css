@@ -1,33 +1,5 @@
-/* The skins besides Classic (SDS §4.1): token values only. Colours that carry
+/* The skins besides Evergreen (SDS §4.1): token values only. Colours that carry
    text or mark out controls are six-digit hex, which the contrast test reads. */
-
-:root[data-skin='neon'] {
-  --melody-window: #0b0316;
-  --melody-panel: #170a2e;
-  --melody-elevated: #261245;
-  --melody-hover: rgb(236 72 153 / 0.14);
-  --melody-text: #fdf4ff;
-  --melody-text-muted: #c4b5fd;
-  --melody-accent: #ff66cc;
-  --melody-on-accent: #1a0522;
-  --melody-danger: #ff8a8a;
-  --melody-control: #6f56ad;
-  --melody-header-strength: 82%;
-  --melody-header: #7e1d6f;
-  --melody-header-image: repeating-linear-gradient(
-    0deg,
-    transparent 0 13px,
-    rgb(34 211 238 / 0.12) 13px 14px
-  );
-  --melody-panel-image: linear-gradient(to top, rgb(34 211 238 / 0.07), transparent 40%);
-  --melody-panel-border: 1px solid #5b2a8c;
-  --melody-panel-shadow: 0 0 18px rgb(236 72 153 / 0.22);
-  --melody-art-shadow: 0 0 16px rgb(34 211 238 / 0.35);
-  --melody-radius-panel: 0.75rem;
-  --melody-font: 'Exo 2 Variable', system-ui, sans-serif;
-  --melody-heading-transform: uppercase;
-  --melody-heading-spacing: 0.08em;
-}
 
 :root[data-skin='liner'] {
   --melody-window: #d9cdb4;
@@ -50,32 +22,6 @@
   --melody-radius-art: 0.125rem;
   --melody-radius-pill: 0.25rem;
   --melody-font-display: 'Fraunces Variable', Georgia, serif;
-  color-scheme: light;
-}
-
-:root[data-skin='concrete'] {
-  --melody-window: #bdbdb6;
-  --melody-panel: #eeeee8;
-  --melody-elevated: #ffffff;
-  --melody-hover: rgb(0 0 0 / 0.09);
-  --melody-text: #111111;
-  --melody-text-muted: #404040;
-  --melody-accent: #16309e;
-  --melody-on-accent: #ffffff;
-  --melody-danger: #a90f0f;
-  --melody-control: #7a7a74;
-  --melody-header: #facc15;
-  --melody-header-strength: 40%;
-  --melody-panel-border: 2px solid #111111;
-  --melody-panel-shadow: 4px 4px 0 #111111;
-  --melody-art-shadow: 4px 4px 0 #111111;
-  --melody-radius-panel: 0;
-  --melody-radius-control: 0;
-  --melody-radius-small: 0;
-  --melody-radius-art: 0;
-  --melody-radius-pill: 0;
-  --melody-font: 'Space Grotesk Variable', system-ui, sans-serif;
-  --melody-heading-transform: uppercase;
   color-scheme: light;
 }
 
@@ -129,63 +75,6 @@
   --melody-font: 'Nunito Variable', system-ui, sans-serif;
 }
 
-:root[data-skin='bubblegum'] {
-  --melody-window: #f9a8d4;
-  --melody-panel: #fff1f8;
-  --melody-elevated: #fcdcec;
-  --melody-hover: rgb(219 39 119 / 0.1);
-  --melody-text: #4a0d2e;
-  --melody-text-muted: #6c2148;
-  --melody-accent: #a8105a;
-  --melody-on-accent: #ffffff;
-  --melody-danger: #a50e0e;
-  --melody-control: #c46a98;
-  --melody-header: #ec4899;
-  --melody-header-strength: 26%;
-  --melody-header-image: radial-gradient(circle, rgb(255 255 255 / 0.6) 3px, transparent 4px);
-  --melody-panel-border: 3px solid #f472b6;
-  --melody-art-shadow: 0 6px 0 rgb(219 39 119 / 0.3);
-  --melody-radius-panel: 1.75rem;
-  --melody-radius-control: 1rem;
-  --melody-radius-small: 0.625rem;
-  --melody-radius-art: 1.25rem;
-  --melody-font: 'Fredoka Variable', system-ui, sans-serif;
-  color-scheme: light;
-}
-
-:root[data-skin='walnut'] {
-  --melody-window: #1c0f07;
-  --melody-panel: #2c1a0e;
-  --melody-elevated: #402817;
-  --melody-hover: rgb(232 184 101 / 0.12);
-  --melody-text: #f8ead0;
-  --melody-text-muted: #cfb690;
-  --melody-accent: #e8b865;
-  --melody-on-accent: #2a1606;
-  --melody-danger: #ff9d85;
-  --melody-control: #9c7a54;
-  --melody-header-strength: 82%;
-  --melody-header: #7c4a21;
-  --melody-window-image: repeating-linear-gradient(
-    93deg,
-    transparent 0 7px,
-    rgb(232 184 101 / 0.07) 7px 9px
-  );
-  --melody-panel-image: repeating-linear-gradient(
-    91deg,
-    transparent 0 23px,
-    rgb(0 0 0 / 0.16) 23px 26px,
-    transparent 26px 41px,
-    rgb(0 0 0 / 0.09) 41px 42px
-  );
-  --melody-panel-border: 1px solid #6b4a2b;
-  --melody-panel-shadow: inset 0 1px 0 rgb(255 225 170 / 0.14);
-  --melody-art-shadow: 0 0 0 3px #b98a47;
-  --melody-radius-panel: 0.625rem;
-  --melody-radius-art: 0.25rem;
-  --melody-font-display: 'DM Serif Display', Georgia, serif;
-}
-
 :root[data-skin='blueprint'] {
   --melody-window: #06284f;
   --melody-panel: #0b3566;
@@ -216,41 +105,6 @@
 /* The grid needs a size, which a background shorthand token cannot carry. */
 :root[data-skin='blueprint'] .skin-panel {
   background-size: 24px 24px;
-}
-
-:root[data-skin='bubblegum'] .skin-header {
-  background-size:
-    28px 28px,
-    auto;
-}
-
-:root[data-skin='riso'] {
-  --melody-window: #c9d4f7;
-  --melody-panel: #f7f3ea;
-  --melody-elevated: #ebe5d6;
-  --melody-hover: rgb(37 71 201 / 0.1);
-  --melody-text: #14235e;
-  --melody-text-muted: #2c3a74;
-  --melody-accent: #9c0f4e;
-  --melody-on-accent: #ffffff;
-  --melody-danger: #a41313;
-  --melody-control: #7286d6;
-  --melody-header: #ff4f9a;
-  --melody-header-strength: 34%;
-  --melody-header-image: radial-gradient(circle, rgb(37 71 201 / 0.16) 1.5px, transparent 2px);
-  --melody-panel-shadow: 5px 5px 0 #ff4f9a;
-  --melody-art-shadow: 5px 5px 0 rgb(255 79 154 / 0.8);
-  --melody-radius-panel: 0.25rem;
-  --melody-radius-control: 0.25rem;
-  --melody-radius-art: 0;
-  --melody-font-display: 'Syne Variable', system-ui, sans-serif;
-  color-scheme: light;
-}
-
-:root[data-skin='riso'] .skin-header {
-  background-size:
-    9px 9px,
-    auto;
 }
 
 :root[data-skin='aurora'] {

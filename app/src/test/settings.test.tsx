@@ -266,13 +266,13 @@ describe('skins', () => {
     const user = userEvent.setup()
     const { core } = renderAt('/settings')
 
-    await user.click(await screen.findByRole('radio', { name: 'Concrete' }))
+    await user.click(await screen.findByRole('radio', { name: 'Phosphor' }))
 
     expect(calls(core, 'settings_set')).toEqual([
-      { command: 'settings_set', args: { key: 'ui.skin', value: 'concrete' } },
+      { command: 'settings_set', args: { key: 'ui.skin', value: 'phosphor' } },
     ])
-    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('concrete'))
-    expect(screen.getByRole('radio', { name: 'Concrete' })).toBeChecked()
-    expect(localStorage.getItem('melody.skin')).toBe('concrete')
+    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('phosphor'))
+    expect(screen.getByRole('radio', { name: 'Phosphor' })).toBeChecked()
+    expect(localStorage.getItem('melody.skin')).toBe('phosphor')
   })
 })

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.webp" alt="Melody: a local-first desktop music player, shown with the icons of its twelve skins" width="100%">
+  <img src="docs/banner.webp" alt="Melody: a local-first desktop music player, shown with the icons of its seven skins" width="100%">
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 | **Sources** | Stream from a Subsonic server or a JSON manifest you host. Needs an account |
 | **Offline** | Keep tracks, albums and playlists on this computer. Needs an account |
 | **Explore** | Jamendo and the Internet Archive alongside your own sources. Needs an account |
-| **Skins** | Twelve looks, each with its own app icon |
+| **Skins** | Seven looks, each with its own app icon |
 
 Radio, Jam (a shared queue over Wi-Fi) and recommendations are planned and not built yet. The
 [plan](docs/PLAN.md) shows what is done and what is still to be checked.
@@ -63,32 +63,23 @@ Radio, Jam (a shared queue over Wi-Fi) and recommendations are planned and not b
 ## Skins
 
 <p align="center">
-  <img src="docs/skins-banner.webp" alt="One playlist sliced into twelve diagonal bands, each in a different skin" width="100%">
+  <img src="docs/skins-banner.webp" alt="One playlist sliced into seven diagonal bands, each in a different skin" width="100%">
 </p>
 
 A skin changes colours, type, shapes, textures and the icon on the window and taskbar. Choose one
-under **Settings → Appearance**.
+under **Settings → Appearance**. Evergreen is the default; the screenshots above use Tidepool.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screens/skin-classic.webp" alt="Classic skin"><br><img src="app/src/assets/skins/classic.svg" alt="" width="20"> <sub><b>Classic</b></sub></td>
-    <td width="33%"><img src="docs/screens/skin-neon.webp" alt="Neon Grid skin"><br><img src="app/src/assets/skins/neon.svg" alt="" width="20"> <sub><b>Neon Grid</b></sub></td>
-    <td width="33%"><img src="docs/screens/skin-liner.webp" alt="Liner Notes skin"><br><img src="app/src/assets/skins/liner.svg" alt="" width="20"> <sub><b>Liner Notes</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-evergreen.webp" alt="Evergreen skin"><br><img src="app/src/assets/skins/evergreen.svg" alt="" width="20"> <sub><b>Evergreen</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-liner.webp" alt="Liner Notes skin"><br><img src="app/src/assets/skins/liner.svg" alt="" width="20"> <sub><b>Liner Notes</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-phosphor.webp" alt="Phosphor skin"><br><img src="app/src/assets/skins/phosphor.svg" alt="" width="20"> <sub><b>Phosphor</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-tidepool.webp" alt="Tidepool skin"><br><img src="app/src/assets/skins/tidepool.svg" alt="" width="20"> <sub><b>Tidepool</b></sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screens/skin-concrete.webp" alt="Concrete skin"><br><img src="app/src/assets/skins/concrete.svg" alt="" width="20"> <sub><b>Concrete</b></sub></td>
-    <td><img src="docs/screens/skin-phosphor.webp" alt="Phosphor skin"><br><img src="app/src/assets/skins/phosphor.svg" alt="" width="20"> <sub><b>Phosphor</b></sub></td>
-    <td><img src="docs/screens/skin-tidepool.webp" alt="Tidepool skin"><br><img src="app/src/assets/skins/tidepool.svg" alt="" width="20"> <sub><b>Tidepool</b></sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screens/skin-bubblegum.webp" alt="Bubblegum skin"><br><img src="app/src/assets/skins/bubblegum.svg" alt="" width="20"> <sub><b>Bubblegum</b></sub></td>
-    <td><img src="docs/screens/skin-walnut.webp" alt="Walnut Hi-Fi skin"><br><img src="app/src/assets/skins/walnut.svg" alt="" width="20"> <sub><b>Walnut Hi-Fi</b></sub></td>
-    <td><img src="docs/screens/skin-blueprint.webp" alt="Blueprint skin"><br><img src="app/src/assets/skins/blueprint.svg" alt="" width="20"> <sub><b>Blueprint</b></sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screens/skin-riso.webp" alt="Risograph skin"><br><img src="app/src/assets/skins/riso.svg" alt="" width="20"> <sub><b>Risograph</b></sub></td>
-    <td><img src="docs/screens/skin-aurora.webp" alt="Aurora skin"><br><img src="app/src/assets/skins/aurora.svg" alt="" width="20"> <sub><b>Aurora</b></sub></td>
-    <td><img src="docs/screens/skin-deco.webp" alt="Gilded Deco skin"><br><img src="app/src/assets/skins/deco.svg" alt="" width="20"> <sub><b>Gilded Deco</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-blueprint.webp" alt="Blueprint skin"><br><img src="app/src/assets/skins/blueprint.svg" alt="" width="20"> <sub><b>Blueprint</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-aurora.webp" alt="Aurora skin"><br><img src="app/src/assets/skins/aurora.svg" alt="" width="20"> <sub><b>Aurora</b></sub></td>
+    <td width="25%"><img src="docs/screens/skin-deco.webp" alt="Gilded Deco skin"><br><img src="app/src/assets/skins/deco.svg" alt="" width="20"> <sub><b>Gilded Deco</b></sub></td>
   </tr>
 </table>
 

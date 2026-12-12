@@ -163,7 +163,7 @@ On both platforms the first run prompts for folders through `FolderPicker`. No d
 ### 4.1 Visual Language
 
 #### Theme layer and skins
-Every visual choice is a `--melody-*` CSS variable, mapped into Tailwind. Components use only these tokens, plus four classes that apply the ones Tailwind has no utility for: `skin-panel` (panels and floating surfaces), `skin-art` (artwork), `skin-header` (view headers) and headings (display typeface). `styles/theme.css` declares the Classic skin, which is also the default of every token; `styles/skins.css` declares each other skin under `:root[data-skin='<id>']`. Layout, spacing and row heights are the same in all skins.
+Every visual choice is a `--melody-*` CSS variable, mapped into Tailwind. Components use only these tokens, plus four classes that apply the ones Tailwind has no utility for: `skin-panel` (panels and floating surfaces), `skin-art` (artwork), `skin-header` (view headers) and headings (display typeface). `styles/theme.css` declares the Evergreen skin, which is also the default of every token; `styles/skins.css` declares each other skin under `:root[data-skin='<id>']`. Layout, spacing and row heights are the same in all skins.
 
 | Group | Tokens |
 |---|---|
@@ -175,24 +175,19 @@ Every visual choice is a `--melody-*` CSS variable, mapped into Tailwind. Compon
 
 | Skin | `id` | Character |
 |---|---|---|
-| Classic | `classic` | Near-black, neutral panels, green accent, Figtree |
-| Neon Grid | `neon` | Violet and magenta synthwave, glowing edges, Exo 2 |
+| Evergreen | `evergreen` | Near-black, neutral panels, green accent, Figtree |
 | Liner Notes | `liner` | Light cream and burnt orange, Fraunces headings |
-| Concrete | `concrete` | Light brutalism: square, thick rules, offset shadows, Space Grotesk |
 | Phosphor | `phosphor` | Green terminal, scanlines, JetBrains Mono |
 | Tidepool | `tidepool` | Deep teal and aqua, large radii, Nunito |
-| Bubblegum | `bubblegum` | Light candy pink, very round, Fredoka |
-| Walnut Hi-Fi | `walnut` | Wood grain and brass, DM Serif Display headings |
 | Blueprint | `blueprint` | Drafting blue, grid, dashed borders, IBM Plex Mono |
-| Risograph | `riso` | Light two-ink print, Syne headings |
 | Aurora | `aurora` | Night sky glows, violet accent, Outfit |
 | Gilded Deco | `deco` | Black and gold, double rules, Poiret One headings |
 
 Fonts are open-licence `@fontsource` packages bundled with the app; the CSP allows no remote fonts. The chosen skin is the `ui.skin` setting, which the core validates. `useSkin` sets `data-skin` on the document element and keeps a copy in `localStorage`, used only to paint the next start before the settings arrive.
 
-Each skin has one icon, drawn as `app/src/assets/skins/<id>.svg` (shown in Settings) and rendered to `src-tauri/icons/skins/<id>.png` (256 px) with `pnpm tauri icon <svg> -o <dir> --png 256`. The app crate embeds the PNGs and shows the chosen one through `AppIcon` at startup and on every settings change. The executable and installer use the Classic icon.
+Each skin has one icon, drawn as `app/src/assets/skins/<id>.svg` (shown in Settings) and rendered to `src-tauri/icons/skins/<id>.png` (256 px) with `pnpm tauri icon <svg> -o <dir> --png 256`. The app crate embeds the PNGs and shows the chosen one through `AppIcon` at startup and on every settings change. The executable and installer use the Evergreen icon.
 
-#### Classic tokens
+#### Evergreen tokens
 These are derived from Melody v1.
 
 | Token | Value |

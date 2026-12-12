@@ -8,16 +8,11 @@ use tauri::AppHandle;
 
 /// In the order of [`SKINS`].
 const ICONS: [&[u8]; SKINS.len()] = [
-    include_bytes!("../../icons/skins/classic.png"),
-    include_bytes!("../../icons/skins/neon.png"),
+    include_bytes!("../../icons/skins/evergreen.png"),
     include_bytes!("../../icons/skins/liner.png"),
-    include_bytes!("../../icons/skins/concrete.png"),
     include_bytes!("../../icons/skins/phosphor.png"),
     include_bytes!("../../icons/skins/tidepool.png"),
-    include_bytes!("../../icons/skins/bubblegum.png"),
-    include_bytes!("../../icons/skins/walnut.png"),
     include_bytes!("../../icons/skins/blueprint.png"),
-    include_bytes!("../../icons/skins/riso.png"),
     include_bytes!("../../icons/skins/aurora.png"),
     include_bytes!("../../icons/skins/deco.png"),
 ];

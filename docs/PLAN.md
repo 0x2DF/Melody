@@ -424,7 +424,7 @@ Checks by hand in the running app:
 **Goal:** the user re-skins Melody, and the visual system is settled as tokens before the Android port adds a second form factor.
 
 - Theme tokens for colour, header, surface, shape and type, with no hard-coded values left in components (SDS §4.1).
-- Classic plus eleven skins, with bundled open-licence fonts.
+- Evergreen, the default, plus six skins, with bundled open-licence fonts.
 - An app icon for each skin, shown on the running window and taskbar.
 - Settings → Appearance: choose a skin; `ui.skin` setting.
 - Contrast tests over every skin.
