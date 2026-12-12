@@ -1,5 +1,6 @@
 //! Desktop implementations of the core's platform traits.
 
+mod app_icon;
 mod file_dialogs;
 mod folder_picker;
 mod library_fs;
@@ -19,6 +20,7 @@ pub fn desktop(app: AppHandle) -> Platform {
         folder_picker: Arc::new(folder_picker::DialogFolderPicker::new(app.clone())),
         file_dialogs: Arc::new(file_dialogs::DialogFiles::new(app.clone())),
         secrets: Arc::new(secrets::KeyringStore),
+        app_icon: Arc::new(app_icon::WindowIcon::new(app.clone())),
         media_controls: Arc::new(playback::SystemMediaControls::new(&app)),
         playback_host: Arc::new(playback::InProcessHost),
     }

@@ -12,4 +12,8 @@ export type Settings = { "playback.queueBehaviour": QueueBehaviour, "playback.ga
 /**
  * Zero means no limit.
  */
-"cache.limitBytes": number, "cache.whileStreaming": boolean, };
+"cache.limitBytes": number, "cache.whileStreaming": boolean, 
+/**
+ * One of [`SKINS`].
+ */
+"ui.skin": string, };

@@ -16,6 +16,7 @@ export const defaultSettings: Settings = {
   'cache.location': '',
   'cache.limitBytes': 5 * 1024 ** 3,
   'cache.whileStreaming': true,
+  'ui.skin': 'classic',
 }
 
 export const mockTrack = (id: string, overrides: Partial<Track> = {}): Track => ({

@@ -15,7 +15,7 @@ use melody_core::db::Database;
 use melody_core::events::{CoreEvent, EventBus};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
-use melody_core::platform::{Platform, PlaybackEngine};
+use melody_core::platform::{AppIcon, Platform, PlaybackEngine};
 use melody_core::player::Player;
 use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
@@ -57,6 +57,7 @@ pub fn run() {
             );
             library.start()?;
             let settings = Settings::new(db.clone(), events.clone());
+            follow_skin(platform.app_icon.clone(), &settings, &events)?;
             app.manage(Playlists::new(db.clone(), events.clone()));
             app.manage(LyricsReader::new(db.clone(), platform.library_fs.clone()));
             let accounts = Accounts::new(
@@ -251,6 +252,35 @@ fn start_player(
         .media_controls
         .on_command(Box::new(move |command| controlled.command(command)));
     Ok(player)
+}
+
+/// Keeps the app icon that of the chosen skin.
+fn follow_skin(
+    icon: Arc<dyn AppIcon>,
+    settings: &Settings,
+    events: &EventBus,
+) -> melody_core::error::Result<()> {
+    let show = move |values: &serde_json::Map<String, serde_json::Value>| {
+        let skin = values.get(melody_core::settings::SKIN);
+        if let Some(Err(error)) = skin
+            .and_then(|value| value.as_str())
+            .map(|skin| icon.show(skin))
+        {
+            tracing::warn!(%error, "could not show the skin's icon");
+        }
+    };
+    let mut receiver = events.subscribe();
+    show(&settings.get_all()?);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match receiver.recv().await {
+                Ok(CoreEvent::SettingsChanged(values)) => show(&values),
+                Ok(_) | Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => break,
+            }
+        }
+    });
+    Ok(())
 }
 
 /// Re-emits core events to the UI.

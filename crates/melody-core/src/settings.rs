@@ -41,7 +41,30 @@ pub struct SettingsValues {
     pub cache_limit_bytes: u64,
     #[serde(rename = "cache.whileStreaming")]
     pub cache_while_streaming: bool,
+    /// One of [`SKINS`].
+    #[serde(rename = "ui.skin")]
+    pub skin: String,
 }
+
+/// The setting holding the chosen skin.
+pub const SKIN: &str = "ui.skin";
+
+/// The skins the UI can wear, the first being the default. The UI holds their
+/// looks and the app crate their icons.
+pub const SKINS: [&str; 12] = [
+    "classic",
+    "neon",
+    "liner",
+    "concrete",
+    "phosphor",
+    "tidepool",
+    "bubblegum",
+    "walnut",
+    "blueprint",
+    "riso",
+    "aurora",
+    "deco",
+];
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -56,6 +79,7 @@ fn defaults() -> Map<String, Value> {
         ("cache.location", json!("")),
         ("cache.limitBytes", json!(5 * GIB)),
         ("cache.whileStreaming", json!(true)),
+        (SKIN, json!(SKINS[0])),
     ]
     .into_iter()
     .map(|(key, value)| (key.to_owned(), value))
@@ -66,6 +90,7 @@ fn is_valid(key: &str, default: &Value, value: &Value) -> bool {
     match key {
         "playback.queueBehaviour" => matches!(value.as_str(), Some("replace" | "add")),
         "cache.limitBytes" => value.as_u64().is_some(),
+        SKIN => value.as_str().is_some_and(|skin| SKINS.contains(&skin)),
         _ => std::mem::discriminant(default) == std::mem::discriminant(value),
     }
 }
@@ -191,6 +216,16 @@ mod tests {
             code("playback.queueBehaviour", json!("shuffle")),
             "SETTINGS_INVALID_VALUE"
         );
+    }
+
+    #[test]
+    fn accepts_only_known_skins() {
+        let (settings, _, _, _dir) = settings();
+        for skin in SKINS {
+            assert_eq!(settings.set(SKIN, json!(skin)).unwrap()[SKIN], json!(skin));
+        }
+        let error = settings.set(SKIN, json!("plaid")).unwrap_err();
+        assert_eq!(error.code, "SETTINGS_INVALID_VALUE");
     }
 
     #[test]
