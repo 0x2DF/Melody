@@ -7,6 +7,7 @@ import { ArtistsView } from './views/ArtistsView'
 import { ArtistView } from './views/ArtistView'
 import { PlaylistsView } from './views/PlaylistsView'
 import { PlaylistView } from './views/PlaylistView'
+import { ExploreView } from './views/ExploreView'
 import { FoldersView } from './views/FoldersView'
 import { GatedView } from './views/GatedView'
 import { HomeView } from './views/HomeView'
@@ -33,7 +34,7 @@ export const VIEWS = [
   { path: '/album/:id', title: 'Album', element: <AlbumView /> },
   { path: '/artist/:id', title: 'Artist', element: <ArtistView /> },
   { path: '/playlist/:id', title: 'Playlist', element: <PlaylistView /> },
-  { path: '/explore', title: 'Explore', element: gated('Explore', 'explore') },
+  { path: '/explore', title: 'Explore', element: <ExploreView /> },
   { path: '/radio', title: 'Radio', element: gated('Radio', 'radio') },
   { path: '/jam', title: 'Jam', element: gated('Jam', 'jam') },
   { path: '/settings', title: 'Settings', element: <SettingsView /> },

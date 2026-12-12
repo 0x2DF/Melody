@@ -221,7 +221,7 @@ const NAV: NavItem[] = [
 ### 4.4 Views
 | View | Content |
 |---|---|
-| Home | Favorites and 100 Most Played shortcuts, the 10 songs played most recently, the 12 albums added most recently; for Registered users "Because you played…" and "From your sources" |
+| Home | Favorites and 100 Most Played shortcuts, the 10 songs played most recently, the 12 albums added most recently; for Registered users "Because you played…" and "From your sources" (the 12 albums catalog sources gained most recently) |
 | Search | One input, debounced 250 ms; grouped results (Library, Catalog sources, Preset sources, Stations) |
 | Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree |
 | Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only |
@@ -266,6 +266,7 @@ New components:
   - `usePlayerStore`: playback state, position, now playing.
   - `useQueueStore`: entries, current index, shuffle/repeat; kept current while the queue is on screen.
   - `useScanStore`: scan progress.
+  - `useSearchStore`: what each source answered to the last 5 queries.
   - `useSessionStore`: the `AuthState` (user, tier, gates, reachability).
   - `useJamStore`: the active Jam session.
 - User actions call typed IPC commands.
@@ -294,12 +295,13 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
 | Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `library_recent_albums`, `track_get(id)` | — |
 | History | `history_recent` | `history:changed` |
-| Search | `search(query, scopes)` (library results returned immediately; remote results as events) | `search:remote_results` |
+| Search | `search(query, scopes)` (returns library and catalog results at once, with the sources being asked live) | `search:remote_results` (one source's tracks, or that it failed) |
 | Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
 | Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist(name)` | `queue:changed` |
 | Playlists | `playlists_list`, `playlist_get(id)`, `playlist_create(name, description?)`, `playlist_update(id, name?, description?)`, `playlist_delete(id)`, `playlist_add(id, scope)`, `playlist_remove(id, entryIds)`, `playlist_move(id, entryId, toIndex)`, `playlist_export(id, format)`, `playlist_import`, `favorite_toggle(trackId)` | `playlists:changed` |
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
-| Sources | `sources_list`, `source_add(source)`, `source_update(id, change)`, `source_remove(id)`, `source_refresh(id)`, `presets_list`, `preset_toggle` | `sources:status` |
+| Sources | `sources_list`, `source_add(source)`, `source_update(id, change)`, `source_remove(id)`, `source_refresh(id)`, `presets_list`, `preset_toggle(id, enabled)` | `sources:status` |
+| Explore | `explore_new(sourceId?)`, `explore_popular(sourceId)`, `explore_genres(sourceId?)`, `explore_genre(genre, sourceId?)`, `sources_recent_albums` | `explore:changed` (covers for a listing have arrived) |
 | Manifest | `manifest_generate(folderId, path, baseUrl?, artwork)`; the output folder is chosen in the system picker | `manifest:progress` |
 | Offline cache | `cache_pin(refs)`, `cache_unpin(refs)`, `cache_status`, `cache_clear`, `cache_set_location(reset)`; `settings_set` refuses `cache.location`, so the UI never names a path | `cache:changed`, `cache:error` |
 | Lyrics | `lyrics_get(trackId)` | — |
@@ -366,14 +368,20 @@ Each kind of source has an adapter in `melody-core::sources`. The indexed kinds 
 |---|---|---|---|
 | Manifest | Fetch the manifest (and its parts); conditional GET with ETag / Last-Modified | Direct HTTP(S) with range requests | none, basic, bearer, or custom headers |
 | Subsonic (OpenSubsonic) | Paged `search3` with an empty query, or else a walk of `getArtists` / `getArtist` / `getAlbum`; `getAlbumList2?type=newest` for what is new, with a full reread after 24 hours | `stream?format=raw` | token + salt, or the OpenSubsonic API-key extension |
-| Jamendo (preset) | Not mirrored; live `search` and popularity listings | Provider stream URL | Public client ID from preset config |
-| Internet Archive (preset) | Not mirrored; live advanced search over audio collections | Item file URL | none |
+| Jamendo (preset) | Not mirrored; live `tracks` search, popularity and tag listings | Provider stream URL | Public client ID from preset config |
+| Internet Archive (preset) | Not mirrored; live advanced search over audio collections, then the matching items' metadata | Item file URL | none |
 
 **Rules:**
 - User sources (manifest, Subsonic) are mirrored into the local index (`source_tracks`), so they are searchable and listable offline. Their availability depends on reachability or the offline cache.
-- Preset sources are queried live. Results seen in the last 30 days are cached for display and matching.
+- Preset sources are queried live. What they answer is written into the index with `origin = preset`. A result not seen for 30 days is forgotten, unless the queue, a playlist, the play history or the offline cache names it.
+- Library lists and the library part of search leave preset tracks out. An album or artist page lists them only when Melody holds no other tracks of it.
 - All network access goes through the Rust core. Credentials never enter the WebView.
 - Secrets are stored under the key `melody/source/{source_id}`.
+- **Preset definitions** (`id, kind, name, config, enabled, sort`) are fetched with the gates and kept in `sources` with `is_preset`. The user can show or hide a preset but not edit or remove it. A preset the backend no longer lists, or has disabled, is left out of search and Explore and its tracks are unavailable.
+  - Each kind's address is built into Melody, never taken from the definition.
+  - `jamendo` config: `clientId`, the public API client ID. Without it the preset reports `invalid` ("not set up").
+  - `internet_archive` config: `collections`, the archive.org collections searched; `netlabels` and `etree` by default.
+- **Internet Archive:** a search answers with items, each about an album, so the first few are opened to list their tracks (6 items of up to 8 tracks for search, 10 of up to 3 for listings). Items that have not answered in time are left out. One file is streamed per recording, MP3 before Ogg Vorbis before lossless; private files and access-restricted items are skipped. Typed words are reduced to letters and digits before they go into a query.
 - A source track's id is `sha1(source_id, item_id)`. It shares the library's album and artist identity, so an album held both ways is listed once, with each copy marked by its source.
 - A track a source no longer lists is removed, unless a copy is cached.
 - One cover per album is fetched into the artwork cache, 4 at a time.
@@ -540,21 +548,23 @@ interface SimilarityResult {
   - Every word of the query must match. Exact artist or album matches come first, then bm25 ranking with titles weighted most. At most 100 results.
   - User catalog sources are mirrored in `source_tracks` and use the same FTS index.
 - **Remote:**
-  - Preset adapters and Subsonic `search3` are queried in parallel, with a 3 s timeout each.
-  - Results stream to the UI as `search:remote_results`.
+  - Shown presets (Preset sources group) and Subsonic `search3` (Catalog sources group) are queried in parallel, with a 3 s timeout each.
+  - Each source's results stream to the UI as `search:remote_results`, and again when their covers arrive. A source that does not answer is named in its group.
 - **Radio:** Radio Browser search runs in parallel when the Stations scope is enabled.
 - **Gating:** Unregistered sessions search the library only.
 
 ### 6.10 Explore
 | Section | Source |
 |---|---|
-| New in your sources | `source_tracks` ordered by `first_seen_at` |
+| New in your sources | Catalog tracks in `source_tracks` ordered by `first_seen_at` |
 | Popular on {preset} | Preset adapter popularity listing (e.g. Jamendo popularity per week), cached for 6 h |
-| Browse by genre | Union of genre tags from `source_tracks` and preset tag listings |
+| Browse by genre | Genre tags of catalog tracks and each preset's fixed genre list; a genre lists catalog tracks, then each preset's tag listing (cached for 6 h) |
 | For you | Recommendations from recent play history, playable results only |
 
 - Preset source definitions come from the backend `preset_sources` table (§8.2). Only users meeting the `explore` gate can read them.
 - The client caches them for offline display.
+- The source filter narrows every section to one catalog source or preset.
+- A preset has 10 s to answer a listing. When it does not, the last listing is shown with a notice that the source can't be reached.
 
 ### 6.11 Lyrics
 - **Resolution order (SRS Requirement 14):**
@@ -866,14 +876,15 @@ interface AuthState {
 | `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
 | `tracks_fts` | FTS5 over `tracks` (external content, keyed by `pk`, kept in step by triggers) |
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
-| `sources` | `id, kind, name, url, is_preset, enabled, config_json, status, message, sync_token, last_refreshed_at` |
-| `source_access` | singleton: `unlocked`, whether the tier allows catalog sources; queries follow it |
+| `sources` | `id, kind, name, url, is_preset, enabled, listed, sort, config_json, status, message, sync_token, last_refreshed_at` |
+| `source_access` | singleton: `unlocked`, `presets_unlocked`, whether the tier allows catalog sources and preset sources; queries follow them |
 | `source_tracks` | `track_id (→ tracks, origin = catalog or preset), source_id, item_id, first_seen_at, last_seen_at, missing, stream_url, artwork_url, lyrics_url, extension` |
 | `playlists` | `id, kind (user/favorites), name, description, entry_count, duration_ms, created_at, updated_at` |
 | `playlist_entries` | `id, playlist_id, ref_json, track_key, mbid, position REAL, origin, added_by, added_at, duration_ms, snapshot_json` |
 | `queue_entries` | `entry_id, ref_json, snapshot_json, idx (unshuffled order), added_at` |
 | `player_state` | singleton: `current_index, shuffle, shuffle_order_json (play order), repeat, position_ms, mode, saved_queue_json, volume, muted` |
 | `play_history` | `id, track_key, ref_json, played_at, ms_played, completed` |
+| `preset_listings` | `source_id, listing, ids_json, fetched_at` (cached popularity and genre listings) |
 | `offline_cache` | `ref_key, source_id, path, size, pinned, complete, last_played_at` |
 | `offline_pins` | `kind (track/album/playlist), id` |
 | `lyrics_cache` | `track_key, duration_s, kind(synced/static/none), body, source, fetched_at` |

@@ -185,12 +185,50 @@ pub struct FolderListing {
 #[ts(export)]
 pub enum SearchScope {
     Library,
+    Catalog,
+    Preset,
 }
 
 #[derive(Debug, Clone, Default, Serialize, TS)]
 #[ts(export)]
 pub struct SearchResults {
     pub library: Vec<Track>,
+    /// Matches among the tracks already mirrored from catalog sources.
+    pub catalog: Vec<Track>,
+    /// The sources being asked now, each answering with `search:remote_results`.
+    pub remote: Vec<RemoteSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RemoteSource {
+    pub source_id: String,
+    pub name: String,
+    pub origin: Origin,
+}
+
+/// What one source answered to a search.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RemoteResults {
+    pub query: String,
+    pub source: RemoteSource,
+    pub tracks: Vec<Track>,
+    /// The source did not answer.
+    pub failed: bool,
+}
+
+/// Tracks of the Explore view, from one source or several.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ExploreTracks {
+    pub tracks: Vec<Track>,
+    /// The names of the sources that could not be reached. What they answered
+    /// earlier may still be listed.
+    pub unreachable: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

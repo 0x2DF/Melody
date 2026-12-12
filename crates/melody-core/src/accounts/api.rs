@@ -12,6 +12,7 @@ use url::Url;
 
 use crate::error::AppError;
 use crate::model::Tier;
+use crate::sources::PresetRow;
 
 pub const REDIRECT: &str = "melody://auth/callback";
 
@@ -270,6 +271,13 @@ impl Api {
     pub async fn gates(&self, token: Option<&str>) -> Result<Vec<GateRow>, ApiError> {
         let path = "/rest/v1/feature_gates?select=feature,min_tier";
         decode(send(self.request(Method::GET, path, token)).await?).await
+    }
+
+    /// The preset sources, which only a caller who meets the `explore` gate
+    /// is shown.
+    pub(crate) async fn presets(&self, token: &str) -> Result<Vec<PresetRow>, ApiError> {
+        let path = "/rest/v1/preset_sources?select=id,kind,name,config,enabled,sort";
+        decode(send(self.request(Method::GET, path, Some(token))).await?).await
     }
 
     /// Where an object in the avatars bucket is read from.

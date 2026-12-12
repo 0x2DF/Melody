@@ -23,10 +23,11 @@ pub(crate) const TRACK_COLUMNS: &str = "t.id, t.origin, t.title, t.artist, t.alb
     CASE
         WHEN t.source_id IS NULL THEN
             CASE WHEN f.status = 'present' THEN 'available' ELSE 'unavailable' END
-        WHEN NOT (SELECT unlocked FROM source_access) THEN 'locked'
+        WHEN NOT (SELECT CASE t.origin WHEN 'preset' THEN presets_unlocked ELSE unlocked END
+                  FROM source_access) THEN 'locked'
         WHEN EXISTS (SELECT 1 FROM offline_cache c WHERE c.ref_key = t.id AND c.complete)
             THEN 'cached'
-        WHEN EXISTS (SELECT 1 FROM sources x WHERE x.id = t.source_id AND x.status = 'online')
+        WHEN EXISTS (SELECT 1 FROM sources x WHERE x.id = t.source_id AND x.status = 'online' AND x.listed)
             AND NOT EXISTS (SELECT 1 FROM source_tracks m WHERE m.track_id = t.id AND m.missing)
             THEN 'available'
         ELSE 'unavailable'
@@ -112,8 +113,17 @@ pub(crate) fn sources_hidden(connection: &Connection) -> Result<bool> {
     )?)
 }
 
+/// Whether any preset results are held, which library lists leave out.
+fn has_presets(connection: &Connection) -> Result<bool> {
+    Ok(connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM tracks WHERE origin = 'preset')",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
 /// The `WHERE` clause with its parameters, and the `ORDER BY` of a track list.
-fn clauses(query: &TrackQuery, hidden: bool) -> (String, Vec<String>, String) {
+fn clauses(query: &TrackQuery, hidden: bool, presets: bool) -> (String, Vec<String>, String) {
     let mut conditions = Vec::new();
     if hidden {
         conditions.push("t.source_id IS NULL".to_owned());
@@ -127,6 +137,25 @@ fn clauses(query: &TrackQuery, hidden: bool) -> (String, Vec<String>, String) {
             conditions.push(format!("{column} = ?"));
             values.push(value.clone());
         }
+    }
+    if presets {
+        // An album or artist page lists preset tracks only when Melody holds
+        // nothing else of it, so results never pad out the user's own.
+        let mut outside = "t.pk NOT IN (SELECT pk FROM tracks WHERE origin = 'preset')".to_owned();
+        for (column, value) in [
+            ("album_id", &query.album_id),
+            ("artist_id", &query.artist_id),
+        ] {
+            if let Some(value) = value {
+                outside = format!(
+                    "({outside} OR NOT EXISTS (SELECT 1 FROM tracks o
+                         WHERE o.{column} = ? AND o.origin <> 'preset'))"
+                );
+                values.push(value.clone());
+                break;
+            }
+        }
+        conditions.push(outside);
     }
     if let Some(expression) = query.filter.as_deref().and_then(match_expression) {
         conditions.push("t.pk IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?)".into());
@@ -158,7 +187,8 @@ fn clauses(query: &TrackQuery, hidden: bool) -> (String, Vec<String>, String) {
 
 /// The ids of every track a list holds, in its order, ignoring paging.
 pub(crate) fn track_ids(connection: &Connection, query: &TrackQuery) -> Result<Vec<String>> {
-    let (filter, values, order) = clauses(query, sources_hidden(connection)?);
+    let (filter, values, order) =
+        clauses(query, sources_hidden(connection)?, has_presets(connection)?);
     let mut statement = connection.prepare(&format!(
         "SELECT t.id FROM tracks t{filter} ORDER BY {order}"
     ))?;
@@ -166,7 +196,8 @@ pub(crate) fn track_ids(connection: &Connection, query: &TrackQuery) -> Result<V
 }
 
 pub(crate) fn tracks(connection: &Connection, query: &TrackQuery) -> Result<TrackPage> {
-    let (filter, values, order) = clauses(query, sources_hidden(connection)?);
+    let (filter, values, order) =
+        clauses(query, sources_hidden(connection)?, has_presets(connection)?);
     let total = connection.query_row(
         &format!("SELECT count(*) FROM tracks t{filter}"),
         params_from_iter(&values),
@@ -206,6 +237,12 @@ pub(crate) fn albums(connection: &Connection, query: &AlbumQuery) -> Result<Vec<
              FROM tracks
              WHERE (?1 IS NULL OR album_id = ?1) AND (?2 IS NULL OR artist_id = ?2)
                  AND (NOT ?3 OR source_id IS NULL)
+                 -- Preset results make up an album or artist page only alone.
+                 AND (origin <> 'preset'
+                      OR (?1 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tracks o
+                              WHERE o.album_id = ?1 AND o.origin <> 'preset'))
+                      OR (?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tracks o
+                              WHERE o.artist_id = ?2 AND o.origin <> 'preset')))
              GROUP BY album_id
          ) g LEFT JOIN artwork a ON a.id = g.art
          ORDER BY g.sort_name, g.album_id",
@@ -247,13 +284,34 @@ pub(crate) fn recent_albums(connection: &Connection) -> Result<Vec<Album>> {
     collect(statement.query_map([], album)?)
 }
 
+/// The albums catalog sources gained a track of most recently.
+pub(crate) fn recent_source_albums(connection: &Connection) -> Result<Vec<Album>> {
+    if sources_hidden(connection)? {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare(&format!(
+        "SELECT g.*, a.dominant_color FROM (
+             SELECT t.album_id, min(t.album), min(t.listed_artist), t.artist_id, min(t.year),
+                    count(*), coalesce(sum(t.duration_ms), 0), max(t.artwork_id) AS art,
+                    min(t.album_fold) AS sort_name, max(st.first_seen_at) AS added
+             FROM tracks t JOIN source_tracks st ON st.track_id = t.id
+             WHERE t.origin = 'catalog'
+             GROUP BY t.album_id
+             ORDER BY added DESC, sort_name LIMIT {RECENT_ALBUMS}
+         ) g LEFT JOIN artwork a ON a.id = g.art
+         ORDER BY g.added DESC, g.sort_name"
+    ))?;
+    collect(statement.query_map([], album)?)
+}
+
 /// Album artists, falling back to the track artist.
 pub(crate) fn artists(connection: &Connection) -> Result<Vec<Artist>> {
     let mut statement = connection.prepare(
         "SELECT g.*, a.dominant_color FROM (
              SELECT artist_id, min(listed_artist), count(DISTINCT album_id), count(*),
                     max(artwork_id) AS art
-             FROM tracks WHERE (NOT ?1 OR source_id IS NULL) GROUP BY artist_id
+             FROM tracks WHERE (NOT ?1 OR source_id IS NULL) AND origin <> 'preset'
+             GROUP BY artist_id
          ) g LEFT JOIN artwork a ON a.id = g.art",
     )?;
     let rows = statement.query_map([sources_hidden(connection)?], |row| {
@@ -358,17 +416,25 @@ pub(crate) fn folder(
 }
 
 /// Exact artist or album matches first, then by bm25 with titles weighted most.
-pub(crate) fn search(connection: &Connection, query: &str) -> Result<Vec<Track>> {
+/// Searches the local files, or the tracks mirrored from catalog sources.
+pub(crate) fn search(connection: &Connection, query: &str, origin: Origin) -> Result<Vec<Track>> {
     let Some(expression) = match_expression(query) else {
         return Ok(Vec::new());
     };
-    let hidden = sources_hidden(connection)?;
-    let visible = |column: &str| {
-        if hidden {
-            format!(" AND {column} NOT IN (SELECT pk FROM tracks WHERE source_id IS NOT NULL)")
-        } else {
-            String::new()
-        }
+    let wanted = match origin {
+        Origin::Library => "NOT IN (SELECT pk FROM tracks WHERE source_id IS NOT NULL)",
+        _ if sources_hidden(connection)? => return Ok(Vec::new()),
+        _ => "IN (SELECT pk FROM tracks WHERE origin = 'catalog')",
+    };
+    // With nothing from sources, every match is a local file.
+    let mixed: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM tracks WHERE source_id IS NOT NULL)",
+        [],
+        |row| row.get(0),
+    )?;
+    let visible = |column: &str| match (origin, mixed) {
+        (Origin::Library, false) => String::new(),
+        _ => format!(" AND {column} {wanted}"),
     };
     // `+pk` stops SQLite walking every match to find the few exact ones.
     let exact = format!(

@@ -3,6 +3,7 @@ import type { AuthState } from './generated/AuthState'
 import type { ManifestProgress } from './generated/ManifestProgress'
 import type { PlayerPosition } from './generated/PlayerPosition'
 import type { PlayerState } from './generated/PlayerState'
+import type { RemoteResults } from './generated/RemoteResults'
 import type { ScanProgress } from './generated/ScanProgress'
 import type { ScanSummary } from './generated/ScanSummary'
 import type { Settings } from './generated/Settings'
@@ -26,6 +27,8 @@ export interface CoreEvents {
   'cache:changed': null
   'cache:error': AppError
   'manifest:progress': ManifestProgress
+  'search:remote_results': RemoteResults
+  'explore:changed': null
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(

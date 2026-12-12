@@ -138,6 +138,11 @@ export interface MockLibrary {
   /** What the folder picker returns next; `null` is a cancelled dialog. */
   picked: ScanFolder | null
   sources: Source[]
+  presets: Source[]
+  /** The albums listed on Home from catalog sources. */
+  sourceAlbums: Album[]
+  /** The sources Explore reports as out of reach. */
+  unreachable: string[]
   pinned: CacheRef[]
 }
 
@@ -166,6 +171,9 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     imported: null,
     picked: null,
     sources: [],
+    presets: [],
+    sourceAlbums: [],
+    unreachable: [],
     pinned: [],
     ...initial,
   }
@@ -254,7 +262,25 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     history_recent: () => library.recentPlays,
     library_folder: ({ folderId, path }) =>
       library.listings[`${folderId}/${path}`] ?? { folderId, path, folders: [], tracks: [] },
-    search: ({ query }) => ({ library: matching(query) }),
+    search: ({ query, scopes }) => ({
+      library: matching(query).filter((track) => track.origin === 'library'),
+      catalog: matching(query).filter((track) => track.origin === 'catalog'),
+      remote: (scopes as string[]).includes('preset')
+        ? library.presets.map(({ id, name }) => ({ sourceId: id, name, origin: 'preset' }))
+        : [],
+    }),
+    presets_list: () => library.presets.map((preset) => ({ ...preset })),
+    preset_toggle: ({ id, enabled }) => {
+      library.presets.find((preset) => preset.id === id)!.enabled = enabled as boolean
+    },
+    explore_new: () => library.tracks.filter((track) => track.origin === 'catalog'),
+    explore_popular: () => ({
+      tracks: library.tracks.filter((track) => track.origin === 'preset'),
+      unreachable: library.unreachable,
+    }),
+    explore_genres: () => ['jazz', 'rock'],
+    explore_genre: () => ({ tracks: library.tracks, unreachable: library.unreachable }),
+    sources_recent_albums: () => library.sourceAlbums,
     player_get: () => library.player,
     queue_get: () => library.queue,
     queue_move: () => {

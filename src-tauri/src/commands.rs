@@ -6,10 +6,11 @@ use melody_core::cache::{self, Cache};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, Feature, FolderListing, Lyrics,
-    ManifestSummary, NewSource, PlayScope, PlayerState, Playlist, PlaylistDetail, PlaylistExport,
-    PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder, ScanReportEntry, SearchResults,
-    SearchScope, SignUpOutcome, Source, SourceChange, Track, TrackPage, TrackQuery,
+    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, ExploreTracks, Feature,
+    FolderListing, Lyrics, ManifestSummary, NewSource, PlayScope, PlayerState, Playlist,
+    PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder,
+    ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Source, SourceChange, Track,
+    TrackPage, TrackQuery,
 };
 use melody_core::platform::{FileFilter, Platform};
 use melody_core::player::Player;
@@ -157,10 +158,89 @@ pub async fn track_get(library: State<'_, Library>, id: String) -> Result<Track>
 #[tauri::command]
 pub async fn search(
     library: State<'_, Library>,
+    sources: State<'_, Sources>,
     query: String,
     scopes: Vec<SearchScope>,
 ) -> Result<SearchResults> {
-    with_library(library, move |library| library.search(&query, &scopes)).await
+    let (library, sources) = (library.inner().clone(), sources.inner().clone());
+    let asked = sources.clone();
+    let words = query.clone();
+    let results = blocking(move || {
+        let mut results = library.search(&words, &scopes)?;
+        if !words.trim().is_empty() {
+            results.remote = asked.remote_sources(&scopes)?;
+        }
+        Ok(results)
+    })
+    .await?;
+    // Their answers follow as `search:remote_results`.
+    if !results.remote.is_empty() {
+        let targets = results.remote.clone();
+        tauri::async_runtime::spawn(async move { sources.search_remote(&query, targets).await });
+    }
+    Ok(results)
+}
+
+async fn with_sources<T: Send + 'static>(
+    sources: State<'_, Sources>,
+    job: impl FnOnce(&Sources) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let sources = sources.inner().clone();
+    blocking(move || job(&sources)).await
+}
+
+#[tauri::command]
+pub async fn presets_list(sources: State<'_, Sources>) -> Result<Vec<Source>> {
+    with_sources(sources, Sources::presets).await
+}
+
+#[tauri::command]
+pub async fn preset_toggle(sources: State<'_, Sources>, id: String, enabled: bool) -> Result<()> {
+    with_sources(sources, move |sources| {
+        sources.set_preset_enabled(&id, enabled)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn explore_new(
+    sources: State<'_, Sources>,
+    source_id: Option<String>,
+) -> Result<Vec<Track>> {
+    with_sources(sources, move |sources| {
+        sources.new_tracks(source_id.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn explore_popular(
+    sources: State<'_, Sources>,
+    source_id: String,
+) -> Result<ExploreTracks> {
+    sources.popular(&source_id).await
+}
+
+#[tauri::command]
+pub async fn explore_genres(
+    sources: State<'_, Sources>,
+    source_id: Option<String>,
+) -> Result<Vec<String>> {
+    with_sources(sources, move |sources| sources.genres(source_id.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn explore_genre(
+    sources: State<'_, Sources>,
+    genre: String,
+    source_id: Option<String>,
+) -> Result<ExploreTracks> {
+    sources.genre(&genre, source_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn sources_recent_albums(sources: State<'_, Sources>) -> Result<Vec<Album>> {
+    with_sources(sources, Sources::recent_albums).await
 }
 
 async fn with_player<T: Send + 'static>(

@@ -22,6 +22,8 @@ pub(crate) struct Stored {
     pub auto_name: bool,
     pub sync_token: Option<String>,
     pub track_count: u32,
+    /// A preset's public settings, as the backend holds them.
+    pub config: serde_json::Value,
 }
 
 pub(crate) fn not_found() -> AppError {
@@ -60,9 +62,11 @@ fn source(row: &Row) -> rusqlite::Result<Source> {
     })
 }
 
+/// The sources the user added.
 pub(crate) fn list(connection: &Connection) -> Result<Vec<Source>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT {COLUMNS} FROM sources s ORDER BY s.name COLLATE NOCASE, s.id"
+        "SELECT {COLUMNS} FROM sources s WHERE NOT s.is_preset
+         ORDER BY s.name COLLATE NOCASE, s.id"
     ))?;
     let rows = statement.query_map([], source)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -96,6 +100,7 @@ pub(crate) fn stored(connection: &Connection, id: &str) -> Result<Stored> {
                     auto_name: config["autoName"] == true,
                     sync_token: row.get(4)?,
                     track_count: row.get(5)?,
+                    config,
                 })
             },
         )
@@ -183,7 +188,15 @@ pub(crate) fn set_status(
     })
 }
 
-fn upsert(connection: &Connection, source_id: &str, track: &RemoteTrack, stamp: i64) -> Result<()> {
+/// Adds or updates a track of a source, and returns its id. `origin` is
+/// `catalog` or `preset`.
+pub(super) fn upsert(
+    connection: &Connection,
+    source_id: &str,
+    origin: &str,
+    track: &RemoteTrack,
+    stamp: i64,
+) -> Result<String> {
     let id = identity::source_track_id(source_id, &track.item_id);
     let album = track.album.as_deref().unwrap_or(UNKNOWN_ALBUM);
     // The Artists view and album identity follow the album artist.
@@ -197,7 +210,7 @@ fn upsert(connection: &Connection, source_id: &str, track: &RemoteTrack, stamp: 
                  album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold,
                  album_fold, track_no, disc_no, year, genres_json, genre, duration_ms, mbid,
                  track_key)
-             VALUES (?1, 'catalog', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+             VALUES (?1, ?23, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
                  ?15, ?16, ?17, ?18, ?19, ?20, ?21)
              ON CONFLICT (id) DO UPDATE SET
                  title = ?4, artist = ?5, album = ?6, album_artist = ?7, listed_artist = ?8,
@@ -233,6 +246,7 @@ fn upsert(connection: &Connection, source_id: &str, track: &RemoteTrack, stamp: 
             track.mbid,
             identity::track_key(&track.artist, &track.title),
             track.artwork_url,
+            origin,
         ])?;
     connection
         .prepare_cached(
@@ -252,7 +266,7 @@ fn upsert(connection: &Connection, source_id: &str, track: &RemoteTrack, stamp: 
             track.lyrics_url,
             track.extension,
         ])?;
-    Ok(())
+    Ok(id)
 }
 
 /// Mirrors what a refresh found into the index.
@@ -274,7 +288,7 @@ pub(crate) fn apply(db: &Database, source: &Stored, listing: Listing) -> Result<
             // Removed while the refresh ran.
             if get(&transaction, &source_id).is_ok() {
                 for track in &batch {
-                    upsert(&transaction, &source_id, track, stamp)?;
+                    upsert(&transaction, &source_id, "catalog", track, stamp)?;
                 }
             }
             transaction.commit()?;
@@ -325,16 +339,25 @@ pub(crate) fn unchanged(db: &Database, id: &str, token: Option<String>) -> Resul
     })
 }
 
-/// One cover to fetch for the tracks of each album that has none yet.
-pub(crate) fn missing_artwork(db: &Database, source_id: &str) -> Result<Vec<(String, String)>> {
+/// One cover to fetch for the tracks of each album that has none yet, among
+/// `only` when given.
+pub(crate) fn missing_artwork(
+    db: &Database,
+    source_id: &str,
+    only: Option<&[String]>,
+) -> Result<Vec<(String, String)>> {
+    let only = only.map(|ids| serde_json::json!(ids).to_string());
     db.read(|connection| {
         let mut statement = connection.prepare(
             "SELECT t.album_id, min(st.artwork_url) FROM tracks t
                  JOIN source_tracks st ON st.track_id = t.id
              WHERE t.source_id = ?1 AND t.artwork_id IS NULL AND st.artwork_url IS NOT NULL
+                 AND (?2 IS NULL OR t.id IN (SELECT value FROM json_each(?2)))
              GROUP BY t.album_id",
         )?;
-        let rows = statement.query_map([source_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let rows = statement.query_map(params![source_id, only], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     })
 }

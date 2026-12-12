@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sources-recent-albums"
+description = "Enables the sources_recent_albums command without any pre-configured scope."
+commands.allow = ["sources_recent_albums"]
+
+[[permission]]
+identifier = "deny-sources-recent-albums"
+description = "Denies the sources_recent_albums command without any pre-configured scope."
+commands.deny = ["sources_recent_albums"]

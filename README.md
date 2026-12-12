@@ -60,6 +60,20 @@ Backend checks, which CI does not run: `pnpm test:db` (pgTAP), `pnpm test:functi
 `pnpm test:stack` (the app's account flow against the stack). After changing the schema, run
 `pnpm db:types` and commit the output.
 
+### Preset sources
+
+Jamendo needs a client ID, which is free at https://devportal.jamendo.com. Add it to the preset
+with the SQL below, in the SQL editor of the hosted project or of the local Studio. Keep the ID
+out of the repository. The app picks it up the next time it reaches the backend.
+
+```sql
+update public.preset_sources set config = config || '{"clientId": "<client id>"}'
+where kind = 'jamendo';
+```
+
+The Internet Archive needs no key. Its `config` can name the collections to search, as in
+`{"collections": ["netlabels", "etree"]}`, which is also the default.
+
 ### Hosted project
 
 1. Create a project at supabase.com, then apply the schema and deploy the function:

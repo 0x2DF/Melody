@@ -195,6 +195,8 @@ struct Candidate {
     file_id: Option<String>,
     /// A source and the track's id within it.
     item: Option<(String, String)>,
+    /// That source is a preset one.
+    preset: bool,
     track_key: Option<String>,
     mbid: Option<String>,
     added_by: AddedBy,
@@ -343,6 +345,7 @@ fn parse_m3u(text: &str, dir: Option<&str>, connection: &Connection) -> Result<P
             };
             parsed.candidates.push(Candidate {
                 item: None,
+                preset: false,
                 track_key: Some(track_key(&artist, &title)),
                 title,
                 artist,
@@ -398,12 +401,13 @@ fn parse_json(text: &str) -> Result<Parsed> {
             let library = origin == Some("library");
             let item = text_field(&entry.reference, "sourceId")
                 .zip(text_field(&entry.reference, "itemId"))
-                .filter(|_| origin == Some("catalog"));
+                .filter(|_| matches!(origin, Some("catalog" | "preset")));
             let key = text_field(&entry.reference, "trackKey")
                 .filter(|_| library || item.is_some())
                 .unwrap_or_else(|| track_key(&artist, &title));
             Candidate {
                 item,
+                preset: origin == Some("preset"),
                 file_id: text_field(&entry.reference, "fileId").filter(|_| library),
                 track_key: Some(key),
                 mbid: text_field(&entry.reference, "mbid").map(|mbid| mbid.to_lowercase()),
@@ -455,6 +459,13 @@ pub(crate) fn import(connection: &mut Connection, file: &PickedFile) -> Result<P
             let mbid = candidate.mbid.clone();
             let duration_ms = candidate.duration_ms;
             match candidate.item.clone() {
+                Some((source_id, item_id)) if candidate.preset => MediaRef::Preset {
+                    source_id,
+                    item_id,
+                    track_key,
+                    mbid,
+                    duration_ms,
+                },
                 Some((source_id, item_id)) => MediaRef::Catalog {
                     source_id,
                     item_id,

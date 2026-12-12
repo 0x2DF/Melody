@@ -6,7 +6,8 @@ use super::testing::{Rig, server};
 use crate::library::artwork::png;
 use crate::library::queries;
 use crate::model::{
-    AlbumQuery, Availability, SourceAuth, SourceChange, SourceKind, SourceStatus, TrackQuery,
+    AlbumQuery, Availability, Origin, SourceAuth, SourceChange, SourceKind, SourceStatus,
+    TrackQuery,
 };
 use crate::net::runtime;
 
@@ -95,7 +96,7 @@ fn a_manifest_is_mirrored_with_its_covers_and_bad_entries_reported() {
     assert_eq!(page.items[0].source_id.as_deref(), Some(id.as_str()));
     let found = rig
         .db
-        .read(|connection| queries::search(connection, "freddie"))
+        .read(|connection| queries::search(connection, "freddie", Origin::Catalog))
         .unwrap();
     assert_eq!(found.len(), 1);
 }
@@ -121,7 +122,7 @@ fn signed_out_hides_source_tracks_and_locks_them() {
             );
             assert!(queries::albums(connection, &AlbumQuery::default())?.is_empty());
             assert!(queries::artists(connection)?.is_empty());
-            assert!(queries::search(connection, "miles")?.is_empty());
+            assert!(queries::search(connection, "miles", Origin::Catalog)?.is_empty());
             Ok(())
         })
         .unwrap();
