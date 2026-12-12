@@ -3,6 +3,7 @@ import { FolderNode, type Directory } from '../components/FolderTree'
 import { Header } from '../components/Header'
 import { Input } from '../components/Input'
 import { LibraryPage } from '../components/LibraryPage'
+import { ManifestButton } from '../components/ManifestButton'
 import { ScanFolders } from '../components/ScanFolders'
 import { ScopeActions } from '../components/ScopeActions'
 import { TrackTable } from '../components/TrackTable'
@@ -33,10 +34,13 @@ function DirectoryTracks({ directory }: { directory: Directory }) {
   if (!listing.data) return <ViewState error={listing.error} onRetry={listing.refetch} />
   // Takes in the subfolders too.
   const shuffle = (
-    <ScopeActions
-      scope={{ kind: 'folder', folderId: directory.folderId, path: directory.path }}
-      shuffleLabel="Shuffle folder"
-    />
+    <div className="flex items-center gap-2">
+      <ManifestButton folderId={directory.folderId} path={directory.path} />
+      <ScopeActions
+        scope={{ kind: 'folder', folderId: directory.folderId, path: directory.path }}
+        shuffleLabel="Shuffle folder"
+      />
+    </div>
   )
   if (listing.data.tracks.length === 0) {
     return (

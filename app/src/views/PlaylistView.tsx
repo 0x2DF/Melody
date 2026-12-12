@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { Artwork } from '../components/Artwork'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { Header } from '../components/Header'
+import { useOfflineActions } from '../components/offline'
 import { EditPlaylistModal } from '../components/PlaylistDialogs'
 import { PlaylistTable } from '../components/PlaylistTable'
 import { ScopeActions } from '../components/ScopeActions'
@@ -37,6 +38,7 @@ function exportAs(id: string, format: PlaylistFormat) {
 export function PlaylistView() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const offline = useOfflineActions()
   const query = usePlaylist(id)
   const detail = query.data
   const [editing, setEditing] = useState(false)
@@ -118,6 +120,10 @@ export function PlaylistView() {
           scope={scope}
           play
           extraActions={[
+            ...offline(
+              scope,
+              items.some(({ track }) => track.origin !== 'library'),
+            ),
             ...(user ? [{ label: 'Edit details', onSelect: () => setEditing(true) }] : []),
             { label: 'Export as M3U8', onSelect: () => exportAs(id, 'm3u8') },
             { label: 'Export as Melody JSON', onSelect: () => exportAs(id, 'json') },

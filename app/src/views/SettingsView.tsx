@@ -3,7 +3,10 @@ import { AccountSettings } from '../components/AccountSettings'
 import { Button } from '../components/Button'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { Header } from '../components/Header'
+import { OfflineSettings } from '../components/OfflineSettings'
 import { ScanFolders } from '../components/ScanFolders'
+import { SettingSwitch } from '../components/SettingSwitch'
+import { SourcesSettings } from '../components/SourcesSettings'
 import { ViewState } from '../components/ViewState'
 import { SHORTCUTS } from '../hooks/useShortcuts'
 import type { Settings } from '../ipc/settings'
@@ -26,36 +29,6 @@ function Library() {
     <ScanFolders folders={folders.data} />
   ) : (
     <ViewState error={folders.error} onRetry={folders.refetch} />
-  )
-}
-
-function Switch({
-  setting,
-  label,
-  hint,
-  value,
-}: {
-  setting: 'playback.gapless' | 'playback.replayGain'
-  label: string
-  hint: string
-  value: boolean
-}) {
-  const set = useSetSetting(setting)
-  return (
-    <label className="flex items-center gap-4">
-      <span className="flex-1">
-        <span className="block font-semibold">{label}</span>
-        <span className="text-muted block text-sm">{hint}</span>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label={label}
-        checked={value}
-        onChange={(event) => set.mutate(event.target.checked)}
-        className="accent-accent size-5"
-      />
-    </label>
   )
 }
 
@@ -87,13 +60,13 @@ function Playback({ settings }: { settings: Settings }) {
           </label>
         ))}
       </fieldset>
-      <Switch
+      <SettingSwitch
         setting="playback.gapless"
         label="Gapless playback"
         hint="Run each track into the next without a pause."
         value={settings['playback.gapless']}
       />
-      <Switch
+      <SettingSwitch
         setting="playback.replayGain"
         label="Volume normalisation"
         hint="Even out loudness using ReplayGain tags, from the next track on."
@@ -181,6 +154,12 @@ export function SettingsView() {
           ) : (
             <ViewState error={settings.error} onRetry={settings.refetch} />
           )}
+        </Section>
+        <Section title="Sources">
+          <SourcesSettings />
+        </Section>
+        <Section title="Offline cache">
+          {settings.data && <OfflineSettings settings={settings.data} />}
         </Section>
         <Section title="Account">
           <AccountSettings />

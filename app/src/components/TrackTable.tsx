@@ -11,7 +11,9 @@ import { Artwork } from './Artwork'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
 import { cn } from './cn'
 import { LikeButton } from './LikeButton'
+import { useOfflineActions } from './offline'
 import { queueActions } from './queueActions'
+import { SourceBadge } from './SourceBadge'
 import { useListVirtualizer } from './useListVirtualizer'
 
 const ROW_HEIGHT = 56
@@ -90,6 +92,7 @@ export function TrackTable({
   variant = 'list',
 }: Props) {
   const navigate = useNavigate()
+  const offline = useOfflineActions()
   const playingId = usePlayerStore((state) => state.player?.current?.track.id)
   const { listRef, virtualizer, margin } = useListVirtualizer(total, ROW_HEIGHT)
   const rows = virtualizer.getVirtualItems()
@@ -173,6 +176,7 @@ export function TrackTable({
                     >
                       {track.title}
                     </span>
+                    {track.origin !== 'library' && <SourceBadge origin={track.origin} />}
                   </div>
                   <div role="cell" className="flex min-w-0">
                     <Link to={`/artist/${track.artistId}`} className={link}>
@@ -204,6 +208,7 @@ export function TrackTable({
                           label: 'Add to playlist',
                           playlistScope: { kind: 'tracks', ids: [track.id] },
                         },
+                        ...offline({ kind: 'track', id: track.id }, track.origin !== 'library'),
                         {
                           label: 'Go to album',
                           onSelect: () => void navigate(`/album/${track.albumId}`),

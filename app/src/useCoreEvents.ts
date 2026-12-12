@@ -39,6 +39,16 @@ export function useCoreEvents() {
         invalidate('folders', 'scan-report')
       }),
       onCoreEvent('playlists:changed', () => invalidate('playlists')),
+      onCoreEvent('sources:status', () => {
+        invalidate('sources', 'library', 'search', 'playlists', 'history')
+        // The current track may belong to a source that came or went.
+        loadPlayer()
+      }),
+      // Which tracks are cached shows wherever tracks are listed.
+      onCoreEvent('cache:changed', () =>
+        invalidate('cache', 'library', 'search', 'playlists', 'history'),
+      ),
+      onCoreEvent('cache:error', showError),
       // Recent plays and 100 Most Played both come from the history.
       onCoreEvent('history:changed', () => invalidate('history', 'playlists')),
       onCoreEvent('library:changed', () => {

@@ -30,6 +30,7 @@ import { Artwork } from './Artwork'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
 import { cn } from './cn'
 import { LikeButton } from './LikeButton'
+import { useOfflineActions } from './offline'
 import { queueActions } from './queueActions'
 import { SourceBadge } from './SourceBadge'
 import { useListVirtualizer } from './useListVirtualizer'
@@ -51,6 +52,7 @@ interface RowProps {
 
 function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
   const navigate = useNavigate()
+  const offline = useOfflineActions()
   const { track } = item
   const playingId = usePlayerStore((state) => state.player?.current?.track.id)
   const sortable = useSortable({ id: item.id, disabled: !editable })
@@ -162,6 +164,7 @@ function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
                 disabled: !inLibrary,
                 playlistScope: { kind: 'tracks', ids: [track.id] },
               },
+              ...offline({ kind: 'track', id: track.id }, track.origin !== 'library'),
               {
                 label: 'Go to album',
                 disabled: !inLibrary,
