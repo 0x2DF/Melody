@@ -4,6 +4,7 @@ import { Button } from '../components/Button'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { Header } from '../components/Header'
 import { OfflineSettings } from '../components/OfflineSettings'
+import { PresetsSettings } from '../components/PresetsSettings'
 import { ScanFolders } from '../components/ScanFolders'
 import { SettingSwitch } from '../components/SettingSwitch'
 import { SourcesSettings } from '../components/SourcesSettings'
@@ -157,6 +158,7 @@ export function SettingsView() {
         </Section>
         <Section title="Sources">
           <SourcesSettings />
+          <PresetsSettings />
         </Section>
         <Section title="Offline cache">
           {settings.data && <OfflineSettings settings={settings.data} />}

@@ -13,6 +13,7 @@ import { transport } from './transport'
 
 export type { ScanProgress } from './generated/ScanProgress'
 export type { ScanSummary } from './generated/ScanSummary'
+export type { SearchScope }
 export type { TrackSort } from './generated/TrackSort'
 export type {
   Album,

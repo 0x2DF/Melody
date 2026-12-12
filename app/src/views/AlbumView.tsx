@@ -63,7 +63,7 @@ export function AlbumView() {
           </p>
         )}
       </Header>
-      <LibraryPage>
+      <LibraryPage beyondFolders>
         {!albums.data ? (
           <ViewState error={albums.error} onRetry={albums.refetch} />
         ) : !album ? (

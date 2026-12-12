@@ -5,6 +5,7 @@ import { forgetPresses } from '../once'
 import { usePlayerStore } from '../stores/player'
 import { useQueueStore } from '../stores/queue'
 import { useScanStore } from '../stores/scan'
+import { useSearchStore } from '../stores/search'
 import { useSessionStore } from '../stores/session'
 import { useUiStore } from '../stores/ui'
 
@@ -28,6 +29,7 @@ afterEach(() => {
   cleanup()
   forgetPresses()
   useScanStore.setState(useScanStore.getInitialState())
+  useSearchStore.setState(useSearchStore.getInitialState())
   useSessionStore.setState(useSessionStore.getInitialState())
   useUiStore.setState(useUiStore.getInitialState())
   usePlayerStore.setState(usePlayerStore.getInitialState())

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { IoHeart, IoTrendingUp } from 'react-icons/io5'
 import { Link } from 'react-router'
 import { CardItem } from '../components/CardGrid'
@@ -6,6 +7,8 @@ import { LibraryPage } from '../components/LibraryPage'
 import { TrackTable } from '../components/TrackTable'
 import { ViewState } from '../components/ViewState'
 import { plural } from '../format'
+import { sourcesRecentAlbums } from '../ipc/explore'
+import { useAccess } from '../stores/session'
 import { useRecentAlbums, useRecentPlays } from '../useLibrary'
 import { usePlaylists } from '../usePlaylists'
 import { albumCard } from './albumCard'
@@ -90,14 +93,35 @@ function RecentlyAdded() {
   )
 }
 
+function FromSources() {
+  const albums = useQuery({ queryKey: ['source-albums'], queryFn: sourcesRecentAlbums })
+  if (!albums.data?.length) return null
+  return (
+    <section aria-label="From your sources" className="pb-4">
+      <h2 className={heading}>From your sources</h2>
+      <div
+        role="list"
+        aria-label="Albums from your sources"
+        className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 px-6"
+      >
+        {albums.data.map((album) => (
+          <CardItem key={album.id} card={albumCard(album)} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function HomeView() {
+  const sources = useAccess('catalog_sources')
   return (
     <>
       <Header title="Home" />
-      <LibraryPage>
+      <LibraryPage beyondFolders={sources === true}>
         <Shortcuts />
         <RecentlyPlayed />
         <RecentlyAdded />
+        {sources && <FromSources />}
       </LibraryPage>
     </>
   )

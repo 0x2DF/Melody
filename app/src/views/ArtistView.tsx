@@ -50,7 +50,7 @@ export function ArtistView() {
           </p>
         )}
       </Header>
-      <LibraryPage>
+      <LibraryPage beyondFolders>
         {!albums.data ? (
           <ViewState error={albums.error} onRetry={albums.refetch} />
         ) : own.length === 0 ? (

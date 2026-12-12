@@ -7,6 +7,7 @@ import { showError } from './notify'
 import { run } from './run'
 import { setPlayer, usePlayerStore } from './stores/player'
 import { useScanStore } from './stores/scan'
+import { addAnswer } from './stores/search'
 import { setAuth, useSessionStore } from './stores/session'
 import { useUiStore } from './stores/ui'
 
@@ -41,19 +42,23 @@ export function useCoreEvents() {
       onCoreEvent('playlists:changed', () => invalidate('playlists')),
       onCoreEvent('sources:status', () => {
         invalidate('sources', 'library', 'search', 'playlists', 'history')
+        invalidate('presets', 'explore', 'source-albums')
         // The current track may belong to a source that came or went.
         loadPlayer()
       }),
       // Which tracks are cached shows wherever tracks are listed.
       onCoreEvent('cache:changed', () =>
-        invalidate('cache', 'library', 'search', 'playlists', 'history'),
+        invalidate('cache', 'library', 'search', 'playlists', 'history', 'explore'),
       ),
       onCoreEvent('cache:error', showError),
+      onCoreEvent('search:remote_results', addAnswer),
+      onCoreEvent('explore:changed', () => invalidate('explore')),
       // Recent plays and 100 Most Played both come from the history.
       onCoreEvent('history:changed', () => invalidate('history', 'playlists')),
       onCoreEvent('library:changed', () => {
         // Playlist entries and lyrics are found through the library.
         invalidate('library', 'search', 'folders', 'playlists', 'lyrics', 'history')
+        invalidate('explore', 'source-albums')
         // The current track may have become available or unavailable.
         loadPlayer()
       }),
