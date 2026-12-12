@@ -3,6 +3,7 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::{LazyLock, Mutex};
 
+use melody_core::formats::{self, Kind, Window};
 use melody_core::platform::MediaSource;
 use symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
@@ -14,6 +15,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 
+use crate::extended::Extended;
 use crate::mp4::{self, Trim};
 
 static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
@@ -80,12 +82,74 @@ fn message(error: &Error) -> String {
 }
 
 pub(crate) struct Decoder {
+    backend: Backend,
+    pub rate: u32,
+    pub duration_ms: Option<u64>,
+}
+
+enum Backend {
+    Symphonia(Box<Symphonia>),
+    /// What Symphonia does not decode.
+    Extended(Extended),
+}
+
+impl Decoder {
+    pub fn open(mut reader: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Self, String> {
+        match formats::sniff(reader.as_mut()) {
+            Kind::MonkeysAudio | Kind::Asf | Kind::Dolby => {
+                let extended = Extended::open(reader)?;
+                Ok(Self {
+                    rate: extended.rate,
+                    duration_ms: extended.duration_ms,
+                    backend: Backend::Extended(extended),
+                })
+            }
+            Kind::WavedMpeg { start, length } => {
+                Symphonia::open(part(reader, start, length)?, Some("mp3"))
+            }
+            Kind::TaggedMp4 { start } => {
+                Symphonia::open(part(reader, start, u64::MAX)?, Some("m4a"))
+            }
+            Kind::Other => Symphonia::open(reader, extension),
+        }
+    }
+
+    /// Appends the next stereo frames to `output`. `false` at the end.
+    pub fn read(&mut self, output: &mut Vec<f32>) -> Result<bool, String> {
+        match &mut self.backend {
+            Backend::Symphonia(symphonia) => symphonia.read(output),
+            Backend::Extended(extended) => extended.read(output),
+        }
+    }
+
+    /// Moves so that the next frames read are those at `position_ms`. `false`
+    /// when that is at or past the end.
+    pub fn seek(&mut self, position_ms: u64) -> Result<bool, String> {
+        match &mut self.backend {
+            Backend::Symphonia(symphonia) => symphonia.seek(position_ms),
+            Backend::Extended(extended) => extended.seek(position_ms),
+        }
+    }
+}
+
+/// The file from `start` on, at most `length` bytes of it.
+fn part(
+    mut reader: Box<dyn MediaSource>,
+    start: u64,
+    length: u64,
+) -> Result<Box<dyn MediaSource>, String> {
+    let read = |_| "The file could not be read.".to_owned();
+    let end = reader.seek(SeekFrom::End(0)).map_err(read)?;
+    let length = length.min(end.saturating_sub(start));
+    Ok(Box::new(Window::new(reader, start, length).map_err(read)?))
+}
+
+struct Symphonia {
     format: Box<dyn FormatReader>,
     codec: Box<dyn AudioDecoder>,
     track: u32,
     time_base: Option<TimeBase>,
-    pub rate: u32,
-    pub duration_ms: Option<u64>,
+    rate: u32,
     /// Frames still to drop to land exactly where a seek asked.
     skip: u64,
     /// The encoder padding to leave out.
@@ -95,8 +159,8 @@ pub(crate) struct Decoder {
     samples: Vec<f32>,
 }
 
-impl Decoder {
-    pub fn open(mut reader: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Self, String> {
+impl Symphonia {
+    fn open(mut reader: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Decoder, String> {
         // Read before the demuxer takes the source over.
         let trim = mp4::trim(reader.as_mut());
         let input = Input::new(reader).map_err(|_| "The file could not be read.".to_owned())?;
@@ -139,22 +203,25 @@ impl Decoder {
             .map(|trim| trim.length)
             .or(track.num_frames)
             .map(|frames| frames.saturating_mul(1000) / u64::from(rate));
-        Ok(Self {
+        let symphonia = Self {
             format,
             codec,
             track: id,
             time_base,
             rate,
-            duration_ms,
             skip: trim.map_or(0, |trim| trim.start),
             trim,
             remaining: trim.map_or(u64::MAX, |trim| trim.length),
             samples: Vec::new(),
+        };
+        Ok(Decoder {
+            rate,
+            duration_ms,
+            backend: Backend::Symphonia(Box::new(symphonia)),
         })
     }
 
-    /// Appends the next stereo frames to `output`. `false` at the end.
-    pub fn read(&mut self, output: &mut Vec<f32>) -> Result<bool, String> {
+    fn read(&mut self, output: &mut Vec<f32>) -> Result<bool, String> {
         let mut bad = 0;
         loop {
             if self.remaining == 0 {
@@ -201,9 +268,7 @@ impl Decoder {
         }
     }
 
-    /// Moves so that the next frames read are those at `position_ms`. `false`
-    /// when that is at or past the end.
-    pub fn seek(&mut self, position_ms: u64) -> Result<bool, String> {
+    fn seek(&mut self, position_ms: u64) -> Result<bool, String> {
         let track_id = Some(self.track);
         let to = match self.trim {
             // Past the priming, counted in frames so none are lost to rounding.
@@ -246,7 +311,7 @@ impl Decoder {
 }
 
 /// Mono plays on both sides; of surround, the front pair and centre are kept.
-fn to_stereo(samples: &[f32], channels: usize, output: &mut Vec<f32>) {
+pub(crate) fn to_stereo(samples: &[f32], channels: usize, output: &mut Vec<f32>) {
     match channels {
         1 => output.extend(samples.iter().flat_map(|&sample| [sample, sample])),
         2 => output.extend_from_slice(samples),

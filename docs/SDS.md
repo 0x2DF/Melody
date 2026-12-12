@@ -77,9 +77,9 @@ graph TB
 |---|---|
 | App shell | Tauri 2 (Windows desktop; Android later) |
 | Core | Rust, `tokio` async runtime |
-| Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through `symphonia-adapter-libopus` (bundled libopus, built with CMake) |
+| Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through `symphonia-adapter-libopus` (bundled libopus, built with CMake); Monkey's Audio, WMA and Dolby Digital (Plus) through `karbon-audio`, whose WMA decoder (`karbon-audio-lgpl`) is LGPL-2.1-or-later |
 | Audio output | `cpal` (WASAPI; AAudio on Android), `rubato` for resampling |
-| Tags & artwork | `lofty` for tags and embedded pictures; `image` for thumbnails |
+| Tags & artwork | `lofty` for tags and embedded pictures, `karbon-audio` for those it cannot read (WMA above all); `image` for thumbnails |
 | File system | `walkdir` (scan), `notify` (desktop watch) |
 | Local database | SQLite via `rusqlite` (bundled, FTS5 enabled), schema migrations embedded in the binary |
 | HTTP | `reqwest` (rustls), with range requests for streaming |
@@ -322,7 +322,8 @@ Images do not cross IPC. The WebView loads artwork, avatars and station icons fr
 
 **Rules:**
 - The scanner opens files read-only and never writes to scan folders.
-- Supported extensions: `mp3, flac, m4a, aac, alac, ogg, oga, opus, wav, aif, aiff`.
+- Supported extensions: `mp3, flac, m4a, mp4, aac, alac, ogg, oga, opus, wav, aif, aiff, ape, wma`. An `.mp4` file is indexed for its audio track.
+- A tag the parser refuses gets a second, lenient reading; an `.mp3` file that still fails is read through `karbon-audio`.
 - Tag fallbacks: artist = "Unknown Artist", album = parent folder name ("Unknown Album" when there is none), title = file name.
 - Tag text, genre counts and picture sizes are bounded; a file that makes the parser fail is reported and skipped.
 - Album identity: `(album_artist || artist, album, disc set)`. "Various Artists" albums are grouped by album artist.
@@ -409,7 +410,12 @@ graph LR
 - **Threads:** commands, reading and decoding run on one dedicated engine thread. The output callback takes no locks and does not allocate.
 - **Volume:** user volume and mute are applied in the output callback on a cubic curve, so they take effect without waiting for the ring buffer. Pause also acts there and keeps the buffer; seek flushes it.
 - **ReplayGain:** when the setting is on, the track gain is applied, limited by the track peak so it cannot clip.
-- **Encoder padding:** priming and padding samples are trimmed where the file records them, including M4A AAC (`iTunSMPB` tag or edit list). Raw ADTS AAC records none.
+- **Formats:** the core sniffs each file's content, and the scanner and the engine follow the same result.
+  - Monkey's Audio, ASF (WMA) and MP4 with Dolby Digital (Plus) are decoded by `karbon-audio`; its panics count as a damaged file.
+  - MP3 frames inside a WAVE header, and MP4 behind ID3v2 tags, reach `symphonia` as just that stretch of the file.
+  - Everything else goes to `symphonia`, with its ID3v1, ID3v2 and APE tag readers enabled so that probing skips tags.
+  - Surround audio is reduced to the front pair and centre. Dolby dynamic range compression is not applied.
+- **Encoder padding:** priming and padding samples are trimmed where the file records them, including M4A AAC (`iTunSMPB` tag or edit list). Raw ADTS AAC, WMA and MP3 inside a WAVE header record none.
 - **Output device:** the engine plays to the system default device. When the default changes, it reopens the stream at the new device's sample rate and continues from the same position. When the device in use is removed, it moves to the new default and pauses.
 - **Gapless:** the next queue entry is preloaded and its decoder primed 10 s before the current track ends, and samples are handed over without draining the output. A queue change that alters the next entry discards the preload and starts a new one.
 - **HTTP reader:**
@@ -584,7 +590,7 @@ sequenceDiagram
 
 **Host LAN server:**
 - `wss://<ip>:<port>/jam/{session_id}/ws`: control channel with JSON messages (below).
-- `PUT https://<ip>:<port>/jam/{session_id}/files/{entry_id}`: a guest's file upload, with the entry's upload token, max 300 MB, streamed to `<temp>/melody-jam/{session_id}/`. The format is sniffed with symphonia before the entry is marked `ready`.
+- `PUT https://<ip>:<port>/jam/{session_id}/files/{entry_id}`: a guest's file upload, with the entry's upload token, max 300 MB, streamed to `<temp>/melody-jam/{session_id}/`. The format is sniffed with the engine's decoders before the entry is marked `ready`.
 - `GET https://<ip>:<port>/jam/{session_id}/library?q=`: paged search of the host's library metadata, for "add from host library". Requires the ticket.
 - **Certificate:** ephemeral and self-signed. Its SHA-256 fingerprint is published in the session row, and guests pin it.
 - **Network exposure:** the server binds to private-network addresses only. On Windows, the first start triggers the firewall prompt, which the UI explains.

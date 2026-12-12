@@ -5,6 +5,7 @@
 
 mod decode;
 mod device;
+mod extended;
 mod mp4;
 mod render;
 mod resample;

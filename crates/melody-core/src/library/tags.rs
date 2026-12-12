@@ -1,10 +1,14 @@
 //! Reads one file's tags and properties with `lofty`. Everything read here is
 //! untrusted, so values are bounded and a parser panic counts as corruption.
 
-use std::io::BufReader;
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use lofty::config::ParseOptions;
+use karbon_audio::decoder::{DecoderOptions, open_audio_decoder_from};
+use karbon_audio::tags::{
+    PictureData, PictureKind, TagKey, Tags as KarbonTags, load_picture, read_tags_from,
+};
+use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::mp4::{AudioObjectType, Mp4Codec, Mp4File};
 use lofty::picture::PictureType;
@@ -12,7 +16,10 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag};
 use serde_json::{Map, Value};
 
+use crate::formats::{self, Kind, Window};
 use crate::platform::MediaSource;
+
+use super::artwork::MAX_BYTES;
 
 pub const UNKNOWN_ARTIST: &str = "Unknown Artist";
 pub const UNKNOWN_ALBUM: &str = "Unknown Album";
@@ -21,7 +28,8 @@ const MAX_TEXT: usize = 1_000;
 const MAX_GENRES: usize = 16;
 
 pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "flac", "m4a", "aac", "alac", "ogg", "oga", "opus", "wav", "aif", "aiff",
+    "mp3", "flac", "m4a", "mp4", "aac", "alac", "ogg", "oga", "opus", "wav", "aif", "aiff", "ape",
+    "wma",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,7 +126,7 @@ fn check_mp4(codec: Option<Mp4Codec>, object_type: Option<AudioObjectType>) -> R
     }
 }
 
-fn parse(source: Box<dyn MediaSource>, extension: &str) -> Result<TaggedFile, Skip> {
+fn parse(source: &mut dyn MediaSource, extension: &str, kind: Kind) -> Result<TaggedFile, Skip> {
     let mut probe = Probe::new(BufReader::new(source));
     if let Some(file_type) = FileType::from_ext(extension) {
         probe = probe.set_file_type(file_type);
@@ -131,38 +139,206 @@ fn parse(source: Box<dyn MediaSource>, extension: &str) -> Result<TaggedFile, Sk
             let mut reader = probe.into_inner();
             let file =
                 Mp4File::read_from(&mut reader, ParseOptions::new()).map_err(|_| Skip::Corrupt)?;
-            check_mp4(
-                file.properties().codec(),
-                file.properties().audio_object_type(),
-            )?;
+            // `lofty` does not name the Dolby codecs.
+            if kind != Kind::Dolby {
+                check_mp4(
+                    file.properties().codec(),
+                    file.properties().audio_object_type(),
+                )?;
+            }
             Ok(file.into())
         }
         Some(
-            FileType::Mpeg
+            file_type @ (FileType::Mpeg
             | FileType::Flac
             | FileType::Aac
             | FileType::Vorbis
             | FileType::Opus
             | FileType::Wav
-            | FileType::Aiff,
-        ) => probe.read().map_err(|_| Skip::Corrupt),
+            | FileType::Aiff
+            | FileType::Ape),
+        ) => read_leniently(probe.into_inner(), file_type),
         Some(_) => Err(Skip::Unsupported),
         None => Err(Skip::Corrupt),
     }
 }
 
+/// Some playable files carry tags that break the rules, so a file the default
+/// parsing mode refuses gets a second, lenient reading.
+fn read_leniently(mut reader: impl Read + Seek, file_type: FileType) -> Result<TaggedFile, Skip> {
+    for mode in [ParsingMode::BestAttempt, ParsingMode::Relaxed] {
+        reader
+            .seek(SeekFrom::Start(0))
+            .map_err(|_| Skip::Unreadable)?;
+        let options = ParseOptions::new().parsing_mode(mode);
+        let probe = Probe::new(&mut reader)
+            .set_file_type(file_type)
+            .options(options);
+        if let Ok(file) = probe.read() {
+            return Ok(file);
+        }
+    }
+    Err(Skip::Corrupt)
+}
+
 /// `file_stem` and `parent_name` are the fallbacks for a missing title and album.
 pub fn read(
-    source: Box<dyn MediaSource>,
+    mut source: Box<dyn MediaSource>,
     extension: &str,
     file_stem: &str,
     parent_name: Option<&str>,
 ) -> Result<Tags, Skip> {
     catch_unwind(AssertUnwindSafe(|| {
-        let file = parse(source, extension)?;
-        Ok(extract(&file, file_stem, parent_name))
+        let kind = formats::sniff(source.as_mut());
+        if kind == Kind::Asf {
+            return read_with_karbon(source, file_stem, parent_name);
+        }
+        if let Kind::TaggedMp4 { start } = kind {
+            return read_tagged_mp4(source, start, file_stem, parent_name);
+        }
+        match parse(source.as_mut(), extension, kind) {
+            Ok(file) => Ok(extract(&file, file_stem, parent_name)),
+            // Some `.mp3` files that play are MP4 behind an ID3 tag, or hold
+            // junk ahead of the audio. `lofty` refuses those.
+            Err(Skip::Corrupt) if extension == "mp3" => {
+                source
+                    .seek(SeekFrom::Start(0))
+                    .map_err(|_| Skip::Unreadable)?;
+                read_with_karbon(source, file_stem, parent_name).map_err(|_| Skip::Corrupt)
+            }
+            Err(skip) => Err(skip),
+        }
     }))
     .unwrap_or(Err(Skip::Corrupt))
+}
+
+/// For what `lofty` does not read, Windows Media Audio above all. A file with
+/// no decodable audio is refused.
+fn read_with_karbon(
+    mut source: Box<dyn MediaSource>,
+    file_stem: &str,
+    parent_name: Option<&str>,
+) -> Result<Tags, Skip> {
+    let tags = read_tags_from(&mut source).map_err(|_| Skip::Corrupt)?;
+    let picture = picture_of(&mut source, &tags);
+    source
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| Skip::Unreadable)?;
+    let decoder = open_audio_decoder_from(Box::new(source), DecoderOptions::default())
+        .map_err(|_| Skip::Unsupported)?;
+    let duration_ms = decoder.estimated_total_frames().and_then(|frames| {
+        frames
+            .saturating_mul(1000)
+            .checked_div(u64::from(decoder.spec().sample_rate))
+    });
+    Ok(from_karbon(
+        &tags,
+        picture,
+        duration_ms,
+        file_stem,
+        parent_name,
+    ))
+}
+
+/// MP4 behind ID3v2 tags: `lofty` checks and measures the MP4 itself, and the
+/// tags are read from the whole file.
+fn read_tagged_mp4(
+    mut source: Box<dyn MediaSource>,
+    start: u64,
+    file_stem: &str,
+    parent_name: Option<&str>,
+) -> Result<Tags, Skip> {
+    let end = source
+        .seek(SeekFrom::End(0))
+        .map_err(|_| Skip::Unreadable)?;
+    let mut mp4 =
+        Window::new(&mut source, start, end.saturating_sub(start)).map_err(|_| Skip::Unreadable)?;
+    let file = parse(&mut mp4, "m4a", Kind::Other)?;
+    let duration_ms = file.properties().duration().as_millis() as u64;
+    source
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| Skip::Unreadable)?;
+    let tags = read_tags_from(&mut source).map_err(|_| Skip::Corrupt)?;
+    let picture = picture_of(&mut source, &tags);
+    Ok(from_karbon(
+        &tags,
+        picture,
+        Some(duration_ms),
+        file_stem,
+        parent_name,
+    ))
+}
+
+fn from_karbon(
+    tags: &KarbonTags,
+    picture: Option<Vec<u8>>,
+    duration_ms: Option<u64>,
+    file_stem: &str,
+    parent_name: Option<&str>,
+) -> Tags {
+    let values = |key: TagKey| -> Vec<String> {
+        tags.get_all(&key)
+            .iter()
+            .filter_map(|value| clean(value))
+            .collect()
+    };
+    let value = |key: TagKey| values(key).into_iter().next();
+    let artists = values(TagKey::Artist);
+    let genres = values(TagKey::Genre)
+        .iter()
+        .flat_map(|genre| genre.split(';'))
+        .filter_map(clean)
+        .take(MAX_GENRES)
+        .collect();
+    let replaygain: Map<String, Value> = [
+        ("trackGain", TagKey::ReplayGainTrackGain),
+        ("trackPeak", TagKey::ReplayGainTrackPeak),
+        ("albumGain", TagKey::ReplayGainAlbumGain),
+        ("albumPeak", TagKey::ReplayGainAlbumPeak),
+    ]
+    .into_iter()
+    .filter_map(|(name, key)| Some((name.to_owned(), Value::String(value(key)?))))
+    .collect();
+
+    Tags {
+        title: value(TagKey::Title)
+            .or_else(|| clean(file_stem))
+            .unwrap_or_else(|| "Unknown Title".into()),
+        artist: if artists.is_empty() {
+            UNKNOWN_ARTIST.into()
+        } else {
+            artists.join("; ")
+        },
+        album: value(TagKey::Album)
+            .or_else(|| parent_name.and_then(clean))
+            .unwrap_or_else(|| UNKNOWN_ALBUM.into()),
+        album_artist: value(TagKey::AlbumArtist),
+        track_no: value(TagKey::TrackNumber).and_then(|v| leading_number(&v)),
+        disc_no: value(TagKey::DiscNumber).and_then(|v| leading_number(&v)),
+        year: value(TagKey::Date).and_then(|v| leading_number(&v)),
+        genres,
+        duration_ms: duration_ms.filter(|duration| *duration > 0),
+        mbid: value(TagKey::MusicBrainzTrackId)
+            .filter(|id| is_mbid(id))
+            .map(|id| id.to_lowercase()),
+        replaygain_json: (!replaygain.is_empty()).then(|| Value::Object(replaygain).to_string()),
+        picture,
+    }
+}
+
+/// The front cover, or else the first picture, if it is not oversized.
+fn picture_of(mut source: &mut Box<dyn MediaSource>, tags: &KarbonTags) -> Option<Vec<u8>> {
+    let picture = tags
+        .pictures
+        .iter()
+        .min_by_key(|picture| picture.kind != PictureKind::FrontCover)?;
+    match &picture.data {
+        PictureData::Loaded(data) => Some(data.clone()),
+        PictureData::Deferred { len, .. } if *len <= MAX_BYTES as u64 => {
+            load_picture(&mut source, picture).ok()
+        }
+        PictureData::Deferred { .. } => None,
+    }
 }
 
 fn extract(file: &TaggedFile, file_stem: &str, parent_name: Option<&str>) -> Tags {
@@ -230,6 +406,62 @@ mod tests {
     use std::io::Cursor;
 
     use super::*;
+
+    fn read_fixture(extension: &str, bytes: &[u8]) -> Tags {
+        let source = Box::new(Cursor::new(bytes.to_vec()));
+        read(source, extension, "Stem", Some("Folder")).unwrap()
+    }
+
+    macro_rules! fixture {
+        ($name:literal) => {
+            include_bytes!(concat!("../../../melody-audio/fixtures/", $name))
+        };
+    }
+
+    #[test]
+    fn reads_every_added_format() {
+        let fixtures: [(&str, &[u8]); 6] = [
+            ("ape", fixture!("tone.ape")),
+            ("wma", fixture!("tone.wma")),
+            ("m4a", fixture!("eac3.m4a")),
+            ("mp4", fixture!("video.mp4")),
+            ("mp3", fixture!("waved.mp3")),
+            ("mp3", fixture!("mp4-behind-id3.mp3")),
+        ];
+        for (index, (extension, bytes)) in fixtures.into_iter().enumerate() {
+            let tags = read_fixture(extension, bytes);
+            let duration = tags.duration_ms.unwrap();
+            assert!(
+                (950..=1_100).contains(&duration),
+                "{index} {extension}: {duration}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_tags_lofty_cannot_reach() {
+        let wma = read_fixture("wma", fixture!("tone.wma"));
+        assert_eq!(
+            (wma.title.as_str(), wma.artist.as_str()),
+            ("Tone", "Melody")
+        );
+        assert_eq!(wma.album, "Folder");
+
+        let behind = read_fixture("mp3", fixture!("mp4-behind-id3.mp3"));
+        assert_eq!(behind.title, "Tagged");
+        assert_eq!(behind.artist, "Melody");
+    }
+
+    #[test]
+    fn junk_is_still_refused() {
+        for extension in ["mp3", "ape", "wma", "m4a"] {
+            let source = Box::new(Cursor::new(b"ID3 not audio at all".to_vec()));
+            assert!(
+                read(source, extension, "Stem", None).is_err(),
+                "{extension}"
+            );
+        }
+    }
 
     #[test]
     fn he_aac_and_foreign_codecs_are_refused() {

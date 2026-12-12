@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use melody_core::engine::{EngineEvent, PlaybackEngine, Source};
 
+use crate::decode::Decoder;
 use crate::{Backend, Engine, Lost, Renderer};
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -195,7 +196,7 @@ fn ids(id: u64) -> impl Fn(&EngineEvent) -> bool {
 
 #[test]
 fn decodes_every_supported_format() {
-    let fixtures: [(&str, &[u8]); 9] = [
+    let fixtures: [(&str, &[u8]); 16] = [
         ("mp3", include_bytes!("../fixtures/tone.mp3")),
         ("flac", include_bytes!("../fixtures/tone.flac")),
         ("m4a", include_bytes!("../fixtures/aac.m4a")),
@@ -205,6 +206,13 @@ fn decodes_every_supported_format() {
         ("opus", include_bytes!("../fixtures/tone.opus")),
         ("wav", include_bytes!("../fixtures/tone.wav")),
         ("aiff", include_bytes!("../fixtures/tone.aiff")),
+        ("ape", include_bytes!("../fixtures/tone.ape")),
+        ("wma", include_bytes!("../fixtures/tone.wma")),
+        ("m4a", include_bytes!("../fixtures/eac3.m4a")),
+        ("mp4", include_bytes!("../fixtures/video.mp4")),
+        ("mp3", include_bytes!("../fixtures/utf16-id3.mp3")),
+        ("mp3", include_bytes!("../fixtures/waved.mp3")),
+        ("mp3", include_bytes!("../fixtures/mp4-behind-id3.mp3")),
     ];
     for (index, (extension, bytes)) in fixtures.into_iter().enumerate() {
         let mut rig = Rig::new(44_100);
@@ -217,13 +225,46 @@ fn decodes_every_supported_format() {
         let loudness =
             (heard.iter().map(|s| s * s).sum::<f32>() / heard.len().max(1) as f32).sqrt();
         println!("fixture {index} {extension}: {frames} frames, rms {loudness}");
-        // Exactly one second. Raw AAC records no padding, so it cannot be cut.
-        let expected = if extension == "aac" { 46_080 } else { 44_100 };
+        // Exactly one second. Raw AAC, a waved MP3 and WMA record no padding, so
+        // theirs cannot be cut: these are the lengths ffmpeg decodes. The E-AC-3
+        // file is cut to what its edit list records.
+        let expected = match index {
+            4 | 14 => 46_080,
+            10 => 43_008,
+            11 => 43_835,
+            _ => 44_100,
+        };
         assert_eq!(frames, expected, "{index} {extension}");
         // ffmpeg's sine has amplitude 1/8, spread over two channels.
         assert!(
             (0.05..0.1).contains(&loudness),
             "{index} {extension}: rms {loudness}"
+        );
+    }
+}
+
+#[test]
+fn seeking_works_past_the_general_decoder() {
+    let fixtures: [(&str, &[u8]); 4] = [
+        ("ape", include_bytes!("../fixtures/tone.ape")),
+        ("wma", include_bytes!("../fixtures/tone.wma")),
+        ("m4a", include_bytes!("../fixtures/eac3.m4a")),
+        ("mp3", include_bytes!("../fixtures/waved.mp3")),
+    ];
+    for (extension, bytes) in fixtures {
+        let source = Box::new(std::io::Cursor::new(bytes.to_vec()));
+        let mut decoder = Decoder::open(source, Some(extension)).unwrap();
+        assert_eq!(decoder.rate, 44_100, "{extension}");
+        let duration = decoder.duration_ms.unwrap();
+        assert!((950..=1_050).contains(&duration), "{extension}: {duration}");
+
+        assert_eq!(decoder.seek(500), Ok(true), "{extension}");
+        let mut heard = Vec::new();
+        while decoder.read(&mut heard).unwrap() {}
+        let frames = heard.len() / 2;
+        assert!(
+            (20_000..=25_000).contains(&frames),
+            "{extension}: {frames} frames after the seek"
         );
     }
 }

@@ -6,6 +6,7 @@ pub mod db;
 pub mod engine;
 pub mod error;
 pub mod events;
+pub mod formats;
 pub mod identity;
 pub mod library;
 pub mod logging;
