@@ -1,4 +1,13 @@
 import { create } from 'zustand'
+import type { PlayScope } from '../ipc/player'
+
+/** What the "new playlist" dialog was opened for. */
+export interface PlaylistDialog {
+  /** Tracks to add to the new playlist. */
+  scope?: PlayScope
+  /** Save the queue instead of making an empty playlist. */
+  fromQueue?: boolean
+}
 
 /** UI-only state. State owned by the core is mirrored in its own stores. */
 interface UiState {
@@ -13,6 +22,8 @@ interface UiState {
   setQueueOpen: (open: boolean) => void
   detailsOpen: boolean
   setDetailsOpen: (open: boolean) => void
+  playlistDialog: PlaylistDialog | null
+  setPlaylistDialog: (dialog: PlaylistDialog | null) => void
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -25,4 +36,6 @@ export const useUiStore = create<UiState>()((set) => ({
   setQueueOpen: (queueOpen) => set({ queueOpen }),
   detailsOpen: false,
   setDetailsOpen: (detailsOpen) => set({ detailsOpen }),
+  playlistDialog: null,
+  setPlaylistDialog: (playlistDialog) => set({ playlistDialog }),
 }))

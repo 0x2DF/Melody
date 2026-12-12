@@ -1,8 +1,8 @@
 //! The player: owns the queue, decides what the engine plays and records what
 //! was heard (SDS §6.6, §10.2). It runs with no UI attached.
 
-mod queue;
-mod resolve;
+pub(crate) mod queue;
+pub(crate) mod resolve;
 mod store;
 
 #[cfg(test)]
@@ -772,16 +772,16 @@ impl Player {
         Ok(ids)
     }
 
-    fn entries(&self, ids: &[String]) -> Result<Vec<Entry>> {
-        let found = self
+    /// The entries for the keys `expand` returned, each with its key.
+    fn entries(&self, scope: &PlayScope, keys: &[String]) -> Result<Vec<(String, Entry)>> {
+        let tracks = self
             .inner
             .db
-            .read(|connection| resolve::by_ids(connection, ids.iter().map(String::as_str)))?;
+            .read(|connection| resolve::tracks_for(connection, scope, keys))?;
         let added_at = now_ms();
-        Ok(ids
-            .iter()
-            .filter_map(|id| found.get(id))
-            .map(|found| Entry::new(found.track.clone(), added_at))
+        Ok(tracks
+            .into_iter()
+            .map(|(key, track)| (key, Entry::new(track, added_at)))
             .collect())
     }
 
@@ -795,9 +795,9 @@ impl Player {
                 AppError::new("LIB_TRACK_NOT_FOUND", "That track is not in the library.")
             })?;
             let playable = self
-                .entries(std::slice::from_ref(&ids[first]))?
+                .entries(scope, std::slice::from_ref(&ids[first]))?
                 .first()
-                .is_some_and(|entry| entry.track.availability == Availability::Available);
+                .is_some_and(|(_, entry)| entry.track.availability == Availability::Available);
             if !playable {
                 return Err(unavailable());
             }
@@ -815,7 +815,10 @@ impl Player {
             let idle = state.status != PlayerStatus::Playing;
             let at = state.queue.entries.len();
             ids.truncate(MAX_ENTRIES.saturating_sub(at).max(1));
-            state.queue.append(self.entries(&ids)?)?;
+            let entries = self.entries(scope, &ids)?;
+            state
+                .queue
+                .append(entries.into_iter().map(|(_, entry)| entry).collect())?;
             if shuffle {
                 state.queue.shuffle = true;
             }
@@ -846,14 +849,15 @@ impl Player {
                 first = 0;
             }
             let chosen = ids[first].clone();
-            let entries = self.entries(&ids)?;
+            let entries = self.entries(scope, &ids)?;
             let first = entries
                 .iter()
-                .position(|entry| entry.track.id == chosen)
+                .position(|(key, _)| *key == chosen)
                 .unwrap_or(0);
             if shuffle {
                 state.queue.shuffle = true;
             }
+            let entries = entries.into_iter().map(|(_, entry)| entry).collect();
             state.queue.replace(entries, first);
             self.start(state, true, 0);
         }
@@ -864,7 +868,11 @@ impl Player {
     }
 
     fn insert(&self, scope: &PlayScope, next: bool) -> Result<()> {
-        let entries = self.entries(&self.expand(scope)?)?;
+        let entries = self
+            .entries(scope, &self.expand(scope)?)?
+            .into_iter()
+            .map(|(_, entry)| entry)
+            .collect();
         let state = &mut *self.state();
         if next {
             state.queue.play_next(entries)?;
@@ -933,6 +941,16 @@ impl Player {
         state.queue.clear();
         self.halt(state);
         self.queue_changed(state);
+    }
+
+    /// The queue's entries in play order, to be saved as a playlist.
+    pub(crate) fn queue_for_playlist(&self) -> Vec<(queue::MediaRef, Track)> {
+        self.state()
+            .queue
+            .entries
+            .iter()
+            .map(|entry| (entry.media.clone(), entry.track.clone()))
+            .collect()
     }
 
     // Modes

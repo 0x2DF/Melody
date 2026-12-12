@@ -2,12 +2,15 @@
 //! listed in `build.rs` and the capability file.
 
 use melody_core::library::Library;
+use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, FolderListing, PlayScope, PlayerState, QueueState, Repeat,
-    ScanFolder, ScanReportEntry, SearchResults, SearchScope, Track, TrackPage, TrackQuery,
+    Album, AlbumQuery, Artist, FolderListing, Lyrics, PlayScope, PlayerState, Playlist,
+    PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder,
+    ScanReportEntry, SearchResults, SearchScope, Track, TrackPage, TrackQuery,
 };
-use melody_core::platform::Platform;
+use melody_core::platform::{FileFilter, Platform};
 use melody_core::player::Player;
+use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
 use melody_core::{AppError, Result};
 use serde_json::{Map, Value};
@@ -252,4 +255,173 @@ pub async fn queue_remove(player: State<'_, Player>, entry_id: String) -> Result
 #[tauri::command]
 pub async fn queue_clear(player: State<'_, Player>) -> Result<()> {
     control(player, Player::queue_clear).await
+}
+
+#[tauri::command]
+pub async fn queue_save_as_playlist(
+    player: State<'_, Player>,
+    playlists: State<'_, Playlists>,
+    name: String,
+) -> Result<Playlist> {
+    let (player, playlists) = (player.inner().clone(), playlists.inner().clone());
+    blocking(move || playlists.create_from_queue(&player, &name)).await
+}
+
+async fn with_playlists<T: Send + 'static>(
+    playlists: State<'_, Playlists>,
+    job: impl FnOnce(&Playlists) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let playlists = playlists.inner().clone();
+    blocking(move || job(&playlists)).await
+}
+
+#[tauri::command]
+pub async fn playlists_list(playlists: State<'_, Playlists>) -> Result<Vec<Playlist>> {
+    with_playlists(playlists, Playlists::list).await
+}
+
+#[tauri::command]
+pub async fn playlist_get(playlists: State<'_, Playlists>, id: String) -> Result<PlaylistDetail> {
+    with_playlists(playlists, move |playlists| playlists.get(&id)).await
+}
+
+#[tauri::command]
+pub async fn playlist_create(
+    playlists: State<'_, Playlists>,
+    name: String,
+    description: Option<String>,
+) -> Result<Playlist> {
+    with_playlists(playlists, move |playlists| {
+        playlists.create(&name, description.as_deref())
+    })
+    .await
+}
+
+/// An empty description removes it.
+#[tauri::command]
+pub async fn playlist_update(
+    playlists: State<'_, Playlists>,
+    id: String,
+    name: Option<String>,
+    description: Option<String>,
+) -> Result<Playlist> {
+    with_playlists(playlists, move |playlists| {
+        playlists.update(&id, name.as_deref(), description.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_delete(playlists: State<'_, Playlists>, id: String) -> Result<()> {
+    with_playlists(playlists, move |playlists| playlists.delete(&id)).await
+}
+
+/// Returns how many tracks were added.
+#[tauri::command]
+pub async fn playlist_add(
+    playlists: State<'_, Playlists>,
+    id: String,
+    scope: PlayScope,
+) -> Result<u32> {
+    with_playlists(playlists, move |playlists| playlists.add(&id, &scope)).await
+}
+
+#[tauri::command]
+pub async fn playlist_remove(
+    playlists: State<'_, Playlists>,
+    id: String,
+    entry_ids: Vec<String>,
+) -> Result<()> {
+    with_playlists(playlists, move |playlists| {
+        playlists.remove(&id, &entry_ids)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_move(
+    playlists: State<'_, Playlists>,
+    id: String,
+    entry_id: String,
+    to_index: usize,
+) -> Result<()> {
+    with_playlists(playlists, move |playlists| {
+        playlists.move_entry(&id, &entry_id, to_index)
+    })
+    .await
+}
+
+/// The place to save is chosen in the system dialog, so the UI never supplies
+/// a path. `None` when the user cancels.
+#[tauri::command]
+pub async fn playlist_export(
+    platform: State<'_, Platform>,
+    playlists: State<'_, Playlists>,
+    id: String,
+    format: PlaylistFormat,
+) -> Result<Option<PlaylistExport>> {
+    let exported =
+        with_playlists(playlists, move |playlists| playlists.export(&id, format)).await?;
+    let filter = match format {
+        PlaylistFormat::M3u8 => FileFilter {
+            label: "M3U8 playlist",
+            extensions: &["m3u8"],
+        },
+        PlaylistFormat::Json => FileFilter {
+            label: "Melody playlist",
+            extensions: &["json"],
+        },
+    };
+    let Some(name) = platform
+        .file_dialogs
+        .save_file(&exported.file_name, filter, exported.bytes)
+        .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(PlaylistExport {
+        name,
+        saved: exported.saved,
+        skipped: exported.skipped,
+    }))
+}
+
+/// A playlist file is far smaller than this.
+const MAX_PLAYLIST_FILE: u64 = 10 * 1024 * 1024;
+
+/// The file is chosen in the system dialog. `None` when the user cancels.
+#[tauri::command]
+pub async fn playlist_import(
+    platform: State<'_, Platform>,
+    playlists: State<'_, Playlists>,
+) -> Result<Option<PlaylistImport>> {
+    let filter = FileFilter {
+        label: "Playlist",
+        extensions: &["m3u8", "m3u", "json"],
+    };
+    let Some(file) = platform
+        .file_dialogs
+        .open_file(filter, MAX_PLAYLIST_FILE)
+        .await?
+    else {
+        return Ok(None);
+    };
+    with_playlists(playlists, move |playlists| playlists.import(file))
+        .await
+        .map(Some)
+}
+
+/// Returns whether the track is a favorite now.
+#[tauri::command]
+pub async fn favorite_toggle(playlists: State<'_, Playlists>, track_id: String) -> Result<bool> {
+    with_playlists(playlists, move |playlists| {
+        playlists.favorite_toggle(&track_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn lyrics_get(lyrics: State<'_, LyricsReader>, track_id: String) -> Result<Lyrics> {
+    let lyrics = lyrics.inner().clone();
+    blocking(move || lyrics.get(&track_id)).await
 }

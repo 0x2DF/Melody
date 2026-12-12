@@ -19,7 +19,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 1 | Foundations | Empty app that builds, migrates its database and passes CI on Windows | 🟢 |
 | 2 | Local library | Scan folders, browse the library, search it | 🟢 |
 | 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🟢 |
-| 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🔴 |
+| 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🟢 |
 | 5 | Settings & offline polish | Complete offline player | 🔴 |
 | 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🔴 |
 | 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🔴 |
@@ -150,7 +150,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Playback commands and `player:*` events; queue commands and `queue:changed`.
 
 ### UI
-- Player bar: art/title/artist, Favorite placeholder, shuffle/previous/play-pause/next/repeat, `SeekBar` with times, lyrics and queue buttons, volume with mute, options menu (go to album/artist, remove from queue, clear queue; playlist items enabled in Phase 4). Hidden when the queue is empty.
+- Player bar: art/title/artist, Favorite (`LikeButton`), shuffle/previous/play-pause/next/repeat, `SeekBar` with times, lyrics and queue buttons, volume with mute, options menu (go to album/artist, remove from queue, clear queue; add to playlist and save queue as playlist). Hidden when the queue is empty.
 - `usePlayerStore`, `useQueueStore` mirroring core events.
 - Unavailable and locked states on every play action.
 - "Play next" and "Add to queue" on every track row and card.
@@ -173,7 +173,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** organise music and read lyrics, all offline.
 
 ### Playlists (core)
-- Migration: `playlists`, `playlist_entries`, `lyrics_cache`.
+- Migration: `playlists`, `playlist_entries`, `lyrics_cache` (used from Phase 10).
 - `playlists` and `playlist_entries` with `TrackRef`, denormalised snapshot, `origin`, `added_by`, fractional positions with renumbering.
 - Create, rename, describe, reorder, delete; add, remove, move entries; 2,048-entry limit; confirm-and-keep on clearing.
 - System playlists: Favorites (`favorite_toggle`) and 100 Most Played (read-only view over `play_history`).
@@ -184,7 +184,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### Local lyrics (core)
 - Lookup order for local tracks: embedded synced (`SYLT` or LRC in the lyrics tag), sidecar `.lrc`, embedded `USLT`.
 - Tolerant LRC parser (multiple timestamps per line, offsets, unsorted lines) with static fallback.
-- `lyrics_cache` table usage.
+- Local lyrics are read from the file each time and are not cached; `lyrics_cache` is for online lyrics.
 
 ### UI
 - Sidebar playlist list with "+" create modal.

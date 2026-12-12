@@ -9,9 +9,11 @@ pub mod events;
 pub mod identity;
 pub mod library;
 pub mod logging;
+pub mod lyrics;
 pub mod model;
 pub mod platform;
 pub mod player;
+pub mod playlists;
 pub mod settings;
 mod time;
 

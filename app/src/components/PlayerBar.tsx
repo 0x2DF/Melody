@@ -1,4 +1,4 @@
-import { IoHeartOutline, IoList } from 'react-icons/io5'
+import { IoList } from 'react-icons/io5'
 import { TbMicrophone2 } from 'react-icons/tb'
 import { useNavigate } from 'react-router'
 import { queueClear, queueRemove, type PlayerState, type QueueItem } from '../ipc/player'
@@ -8,11 +8,12 @@ import { ActionMenu } from './ActionMenu'
 import { Artwork } from './Artwork'
 import { Box } from './Box'
 import { IconButton } from './IconButton'
+import { LikeButton } from './LikeButton'
 import { SeekBar, TransportControls, VolumeControl } from './PlayerControls'
 
 export function PlayerBar({ player, current }: { player: PlayerState; current: QueueItem }) {
   const navigate = useNavigate()
-  const { queueOpen, detailsOpen, setQueueOpen, setDetailsOpen } = useUiStore()
+  const { queueOpen, detailsOpen, setQueueOpen, setDetailsOpen, setPlaylistDialog } = useUiStore()
   const { track, entryId } = current
 
   return (
@@ -34,7 +35,7 @@ export function PlayerBar({ player, current }: { player: PlayerState; current: Q
             <span className="text-muted block truncate text-xs">{track.artist}</span>
           </span>
         </button>
-        <IconButton label="Favorite" icon={IoHeartOutline} disabled />
+        <LikeButton track={track} />
       </div>
       <div className="min-w-0">
         <TransportControls player={player} />
@@ -52,7 +53,11 @@ export function PlayerBar({ player, current }: { player: PlayerState; current: Q
         <ActionMenu
           label="More options"
           actions={[
-            { label: 'Add to playlist', disabled: true },
+            {
+              label: 'Add to playlist',
+              disabled: !track.albumId,
+              playlistScope: { kind: 'tracks', ids: [track.id] },
+            },
             { label: 'Remove from queue', onSelect: () => run(queueRemove(entryId)) },
             {
               label: 'Go to album',
@@ -65,7 +70,10 @@ export function PlayerBar({ player, current }: { player: PlayerState; current: Q
               onSelect: () => void navigate(`/artist/${track.artistId}`),
             },
             { label: 'Clear queue', onSelect: () => run(queueClear()) },
-            { label: 'Save queue as playlist', disabled: true },
+            {
+              label: 'Save queue as playlist',
+              onSelect: () => setPlaylistDialog({ fromQueue: true }),
+            },
           ]}
         />
       </div>

@@ -12,8 +12,10 @@ use melody_audio::{DeviceBackend, Engine};
 use melody_core::db::Database;
 use melody_core::events::EventBus;
 use melody_core::library::Library;
+use melody_core::lyrics::LyricsReader;
 use melody_core::platform::{Platform, PlaybackEngine};
 use melody_core::player::Player;
+use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tokio::sync::broadcast::error::RecvError;
@@ -51,6 +53,8 @@ pub fn run() {
             );
             library.start()?;
             let settings = Settings::new(db.clone(), events.clone());
+            app.manage(Playlists::new(db.clone(), events.clone()));
+            app.manage(LyricsReader::new(db.clone(), platform.library_fs.clone()));
             app.manage(start_player(&platform, db, events, settings.clone())?);
             app.manage(settings);
             app.manage(library);
@@ -90,7 +94,20 @@ pub fn run() {
             commands::queue_play_entry,
             commands::queue_move,
             commands::queue_remove,
-            commands::queue_clear
+            commands::queue_clear,
+            commands::queue_save_as_playlist,
+            commands::playlists_list,
+            commands::playlist_get,
+            commands::playlist_create,
+            commands::playlist_update,
+            commands::playlist_delete,
+            commands::playlist_add,
+            commands::playlist_remove,
+            commands::playlist_move,
+            commands::playlist_export,
+            commands::playlist_import,
+            commands::favorite_toggle,
+            commands::lyrics_get
         ])
         .build(tauri::generate_context!())
         .expect("error while running Melody")

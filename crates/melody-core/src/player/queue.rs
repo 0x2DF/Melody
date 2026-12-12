@@ -37,17 +37,24 @@ pub(crate) struct Entry {
     pub added_at: i64,
 }
 
+impl MediaRef {
+    /// A reference to `track` as it is now.
+    pub fn of(track: &Track) -> Self {
+        MediaRef::Library {
+            file_id: track.id.clone(),
+            track_key: track.track_key.clone(),
+            mbid: track.mbid.clone(),
+            duration_ms: track.duration_ms,
+        }
+    }
+}
+
 impl Entry {
     pub fn new(track: Track, added_at: i64) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             home: 0,
-            media: MediaRef::Library {
-                file_id: track.id.clone(),
-                track_key: track.track_key.clone(),
-                mbid: track.mbid.clone(),
-                duration_ms: track.duration_ms,
-            },
+            media: MediaRef::of(&track),
             track,
             added_at,
         }

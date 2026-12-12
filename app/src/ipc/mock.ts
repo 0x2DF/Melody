@@ -1,5 +1,6 @@
 import type { Album, Artist, FolderListing, ScanFolder, ScanReportEntry, Track } from './library'
 import type { PlayerState, QueueState } from './player'
+import type { Lyrics, Playlist, PlaylistItem } from './playlists'
 import type { Settings } from './settings'
 import type { Transport } from './transport'
 
@@ -46,6 +47,24 @@ export const mockPlayer = (overrides: Partial<PlayerState> = {}): PlayerState =>
   ...overrides,
 })
 
+export const mockPlaylist = (id: string, overrides: Partial<Playlist> = {}): Playlist => ({
+  id,
+  kind: 'user',
+  name: `Playlist ${id}`,
+  entryCount: 0,
+  durationMs: 0,
+  createdAt: 1,
+  updatedAt: 1,
+  ...overrides,
+})
+
+export const mockItem = (track: Track, id = `entry-${track.id}`): PlaylistItem => ({
+  id,
+  track,
+  addedBy: 'user',
+  addedAt: 1,
+})
+
 export interface MockLibrary {
   player: PlayerState
   queue: QueueState
@@ -57,6 +76,14 @@ export interface MockLibrary {
   artists: Artist[]
   listings: Record<string, FolderListing>
   report: ScanReportEntry[]
+  /** Favorites and 100 Most Played come first, as the core lists them. */
+  playlists: Playlist[]
+  /** The entries of each playlist, by playlist id. */
+  entries: Record<string, PlaylistItem[]>
+  /** Lyrics by track id; a track without any has none. */
+  lyrics: Record<string, Lyrics>
+  /** What the file dialogs of playlist import and export return next. */
+  imported: { playlist: Playlist; imported: number; unavailable: number } | null
   /** What the folder picker returns next; `null` is a cancelled dialog. */
   picked: ScanFolder | null
 }
@@ -74,6 +101,13 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     artists: [],
     listings: {},
     report: [],
+    playlists: [
+      mockPlaylist('favorites', { kind: 'favorites', name: 'Favorites' }),
+      mockPlaylist('most_played', { kind: 'most_played', name: '100 Most Played' }),
+    ],
+    entries: {},
+    lyrics: {},
+    imported: null,
     picked: null,
     ...initial,
   }
@@ -91,6 +125,26 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
 
   const matching = (text: string) =>
     library.tracks.filter((track) => track.title.toLowerCase().includes(text.toLowerCase()))
+
+  let nextId = 1
+  const entriesOf = (id: string) => (library.entries[id] ??= [])
+  const playlist = (id: string) => {
+    const found = library.playlists.find((candidate) => candidate.id === id)
+    if (!found) throw { code: 'PLAYLIST_NOT_FOUND', message: 'No such playlist.', retryable: false }
+    return found
+  }
+  /** Keeps the totals the core keeps and tells the UI, as the core does. */
+  const touch = (id: string) => {
+    const list = playlist(id)
+    const items = entriesOf(id)
+    list.entryCount = items.length
+    list.durationMs = items.reduce((sum, item) => sum + (item.track.durationMs ?? 0), 0)
+    emit('playlists:changed', null)
+  }
+  const tracksOf = (scope: Record<string, unknown>) =>
+    scope.kind === 'tracks'
+      ? (scope.ids as string[]).flatMap((id) => library.tracks.filter((track) => track.id === id))
+      : library.tracks
 
   const handlers: Record<string, (args: Record<string, never>) => unknown> = {
     settings_get: () => settings,
@@ -128,6 +182,65 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
         throw { code: 'QUEUE_ENTRY_NOT_FOUND', message: 'Could not reorder.', retryable: false }
       }
     },
+    playlists_list: () => library.playlists.map((list) => ({ ...list })),
+    // Copies, as data from the core is never shared with the cache.
+    playlist_get: ({ id }) => ({ playlist: { ...playlist(id) }, items: [...entriesOf(id)] }),
+    playlist_create: ({ name, description }) => {
+      const created = mockPlaylist(`p${nextId++}`, { name, description })
+      library.playlists = [...library.playlists, created]
+      emit('playlists:changed', null)
+      return created
+    },
+    playlist_update: ({ id, name, description }) => {
+      const list = playlist(id)
+      if (name !== undefined) list.name = name
+      if (description !== undefined) list.description = description || undefined
+      emit('playlists:changed', null)
+      return list
+    },
+    playlist_delete: ({ id }) => {
+      library.playlists = library.playlists.filter((list) => list.id !== id)
+      emit('playlists:changed', null)
+    },
+    playlist_add: ({ id, scope }) => {
+      const added = tracksOf(scope as Record<string, unknown>)
+      entriesOf(id).push(...added.map((track) => mockItem(track, `entry-${nextId++}`)))
+      touch(id)
+      return added.length
+    },
+    playlist_remove: ({ id, entryIds }) => {
+      library.entries[id] = entriesOf(id).filter(
+        (item) => !(entryIds as string[]).includes(item.id),
+      )
+      touch(id)
+    },
+    playlist_move: ({ id, entryId, toIndex }) => {
+      if (library.refuseMoves) {
+        throw { code: 'PLAYLIST_ENTRY_NOT_FOUND', message: 'Could not reorder.', retryable: false }
+      }
+      const items = entriesOf(id)
+      const from = items.findIndex((item) => item.id === entryId)
+      items.splice(toIndex as number, 0, ...items.splice(from, 1))
+      emit('playlists:changed', null)
+    },
+    favorite_toggle: ({ trackId }) => {
+      const items = entriesOf('favorites')
+      const at = items.findIndex((item) => item.track.id === trackId)
+      const track = library.tracks.find((candidate) => candidate.id === trackId)
+      if (at >= 0) items.splice(at, 1)
+      else if (track) items.push(mockItem(track, `fav-${trackId}`))
+      touch('favorites')
+      return at < 0
+    },
+    playlist_export: ({ id }) => ({ name: `${playlist(id).name}.m3u8`, saved: 1, skipped: 0 }),
+    playlist_import: () => library.imported,
+    queue_save_as_playlist: ({ name }) => {
+      const created = mockPlaylist(`p${nextId++}`, { name })
+      library.playlists = [...library.playlists, created]
+      emit('playlists:changed', null)
+      return created
+    },
+    lyrics_get: ({ trackId }) => library.lyrics[trackId] ?? { kind: 'none' },
     // The player itself is the core's; tests check what it is asked to do.
     ...Object.fromEntries(
       [

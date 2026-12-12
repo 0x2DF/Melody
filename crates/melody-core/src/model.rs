@@ -249,6 +249,11 @@ pub enum PlayScope {
     Artist {
         id: String,
     },
+    /// A playlist's entries in order, duplicates and unavailable ones included.
+    /// A start track is named by its entry id, as `PlaylistItem::id`.
+    Playlist {
+        id: String,
+    },
     /// Everything below a directory, subfolders included.
     Folder {
         folder_id: String,
@@ -315,4 +320,129 @@ pub struct PlayerPosition {
     pub position_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PlaylistKind {
+    User,
+    Favorites,
+    /// Read-only, computed from the play history.
+    MostPlayed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct Playlist {
+    pub id: String,
+    pub kind: PlaylistKind,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub entry_count: u32,
+    pub duration_ms: u64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Who put an entry in a playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum AddedBy {
+    User,
+    /// Suggested by autofill.
+    Autofill,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlaylistItem {
+    /// Names this entry, which is not its track: a track can be listed twice.
+    pub id: String,
+    /// The track as it is now. One that cannot be found is built from what the
+    /// entry remembers and marked unavailable.
+    pub track: Track,
+    pub added_by: AddedBy,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct PlaylistDetail {
+    pub playlist: Playlist,
+    pub items: Vec<PlaylistItem>,
+    /// The first entry's artwork, and the header colour derived from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artwork_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum PlaylistFormat {
+    M3u8,
+    Json,
+}
+
+/// What a finished export wrote.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlaylistExport {
+    /// The file's name.
+    pub name: String,
+    pub saved: u32,
+    /// Entries left out because no file could be named for them (M3U8 only).
+    pub skipped: u32,
+}
+
+/// What a finished import made.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlaylistImport {
+    pub playlist: Playlist,
+    pub imported: u32,
+    /// Entries that match nothing in the library, kept as unavailable.
+    pub unavailable: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum LyricsSource {
+    Embedded,
+    Sidecar,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LyricLine {
+    pub time_ms: u64,
+    pub text: String,
+}
+
+/// What `lyrics_get` finds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+#[ts(export)]
+pub enum Lyrics {
+    /// Lines in time order.
+    Synced {
+        lines: Vec<LyricLine>,
+        source: LyricsSource,
+    },
+    Static {
+        text: String,
+        source: LyricsSource,
+    },
+    None,
 }

@@ -70,6 +70,39 @@ pub trait FolderPicker: Send + Sync {
     async fn pick_folder(&self) -> Result<Option<FolderRef>>;
 }
 
+/// What a file dialog offers: a label and the extensions without dots.
+#[derive(Debug, Clone, Copy)]
+pub struct FileFilter {
+    pub label: &'static str,
+    pub extensions: &'static [&'static str],
+}
+
+/// A file the user chose, read in full.
+#[derive(Debug, Clone)]
+pub struct PickedFile {
+    pub name: String,
+    /// The folder it came from, where the platform has paths. Relative paths
+    /// inside the file are read against it.
+    pub dir: Option<String>,
+    pub bytes: Vec<u8>,
+}
+
+/// Lets the user choose a file to read or a place to write one, and does the
+/// reading and writing, so the core never handles a platform's file handles.
+#[async_trait]
+pub trait FileDialogs: Send + Sync {
+    /// `None` when the user cancels. A larger file is refused with an error.
+    async fn open_file(&self, filter: FileFilter, max_bytes: u64) -> Result<Option<PickedFile>>;
+    /// Writes `bytes` where the user chooses and returns the file's name, or
+    /// `None` when the user cancels.
+    async fn save_file(
+        &self,
+        suggested_name: &str,
+        filter: FileFilter,
+        bytes: Vec<u8>,
+    ) -> Result<Option<String>>;
+}
+
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>>;
     fn set(&self, key: &str, value: &str) -> Result<()>;
@@ -118,6 +151,7 @@ pub trait PlaybackHost: Send + Sync {
 pub struct Platform {
     pub library_fs: Arc<dyn LibraryFs>,
     pub folder_picker: Arc<dyn FolderPicker>,
+    pub file_dialogs: Arc<dyn FileDialogs>,
     pub secrets: Arc<dyn SecretStore>,
     pub media_controls: Arc<dyn MediaControls>,
     pub playback_host: Arc<dyn PlaybackHost>,

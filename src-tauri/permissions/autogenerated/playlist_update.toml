@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-playlist-update"
+description = "Enables the playlist_update command without any pre-configured scope."
+commands.allow = ["playlist_update"]
+
+[[permission]]
+identifier = "deny-playlist-update"
+description = "Denies the playlist_update command without any pre-configured scope."
+commands.deny = ["playlist_update"]

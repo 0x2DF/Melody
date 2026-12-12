@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { IoAdd, IoChevronDown, IoHeartOutline, IoList } from 'react-icons/io5'
+import { IoChevronDown, IoList } from 'react-icons/io5'
 import { Link } from 'react-router'
 import type { PlayerState, QueueItem } from '../ipc/player'
 import { useUiStore } from '../stores/ui'
 import { Artwork } from './Artwork'
+import { AddToPlaylistButton } from './AddToPlaylist'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
 import { Box } from './Box'
 import { IconButton } from './IconButton'
+import { LikeButton } from './LikeButton'
+import { LyricsPane } from './LyricsPane'
 import { SeekBar, TransportControls, VolumeControl } from './PlayerControls'
 import { sourceName } from './source'
 
@@ -70,8 +73,11 @@ export function NowPlaying({ player, current }: { player: PlayerState; current: 
         </div>
         <VolumeControl player={player} />
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <IconButton label="Favorite" icon={IoHeartOutline} disabled />
-          <IconButton label="Add to playlist" icon={IoAdd} disabled />
+          <LikeButton track={track} />
+          <AddToPlaylistButton
+            scope={{ kind: 'tracks', ids: [track.id] }}
+            disabled={!track.albumId}
+          />
           <IconButton label="Open queue" icon={IoList} onClick={() => setQueueOpen(true)} />
           <Link to={`/album/${track.albumId}`} className={action}>
             Go to album
@@ -82,10 +88,7 @@ export function NowPlaying({ player, current }: { player: PlayerState; current: 
         </div>
       </div>
       <div className="mx-auto mt-6 grid max-w-3xl gap-4 sm:grid-cols-2">
-        <section aria-label="Lyrics" className={pane}>
-          <h3 className="font-bold">Lyrics</h3>
-          <p className="text-muted text-sm">Lyrics are not available yet.</p>
-        </section>
+        <LyricsPane trackId={track.id} />
         <section aria-label="Similar music" className={pane}>
           <h3 className="font-bold">Similar music</h3>
           <p className="text-muted text-sm">Recommendations are not available yet.</p>
