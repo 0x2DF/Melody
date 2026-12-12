@@ -23,7 +23,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 5 | Settings & offline polish | Complete offline player | 🟢 | |
 | 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🟡 | [What is left](#remaining-in-phase-6) |
 | 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🟡 | [What is left](#remaining-in-phase-7) |
-| 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🔴 | |
+| 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🟡 | [What is left](#remaining-in-phase-8) |
 | 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill | 🔴 | |
 | 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming | 🔴 | |
 | 11 | Jam | Same-network shared queue | 🔴 | |
@@ -311,6 +311,12 @@ Checks by hand in the running app:
 - Home: "From your sources" section.
 
 **Done when:** a Registered user can search and play preset tracks, and Explore shows all sections with per-source filtering.
+
+### Remaining in Phase 8
+- Give the Jamendo preset its client ID (see the [README](../README.md#preset-sources)) and verify Jamendo, which has only run against mocks.
+- Verify in the running app:
+  - A Registered user searches and plays tracks from both presets.
+  - Explore shows its sections, and the source filter narrows them.
 
 ---
 
