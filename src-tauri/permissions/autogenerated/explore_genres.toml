@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-explore-genres"
+description = "Enables the explore_genres command without any pre-configured scope."
+commands.allow = ["explore_genres"]
+
+[[permission]]
+identifier = "deny-explore-genres"
+description = "Denies the explore_genres command without any pre-configured scope."
+commands.deny = ["explore_genres"]
