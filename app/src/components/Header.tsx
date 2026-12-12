@@ -15,10 +15,10 @@ interface Props {
 
 export function Header({ title, color, artwork, children }: Props) {
   const navigate = useNavigate()
-  const button = 'rounded-full bg-window/60 p-1 hover:opacity-80'
+  const button = 'rounded-pill bg-panel/70 p-1 hover:opacity-80'
   return (
     <header
-      className="from-header bg-linear-to-b to-transparent p-6"
+      className="skin-header p-6"
       style={color ? ({ '--melody-header': color } as CSSProperties) : undefined}
     >
       <div className="mb-4 flex gap-2">

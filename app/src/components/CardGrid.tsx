@@ -35,7 +35,7 @@ export function CardItem({ card, kind = 'album' }: { card: Card; kind?: 'album' 
       </Link>
       <ActionMenu
         label={`Options for ${card.title}`}
-        className="bg-window/80 absolute top-4 right-4 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+        className="bg-panel/90 absolute top-4 right-4 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
         actions={[
           { label: 'Play', onSelect: () => run(queuePlay(card.scope)) },
           ...queueActions(card.scope),

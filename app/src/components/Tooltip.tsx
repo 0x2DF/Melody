@@ -15,7 +15,7 @@ export function Tooltip({ content, side = 'top', children }: Props) {
         <RadixTooltip.Content
           side={side}
           sideOffset={6}
-          className="bg-elevated text-fg z-50 rounded-md px-2 py-1 text-xs"
+          className="skin-panel bg-elevated text-fg z-50 rounded-md px-2 py-1 text-xs"
         >
           {content}
         </RadixTooltip.Content>

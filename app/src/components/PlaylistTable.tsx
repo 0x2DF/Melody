@@ -119,7 +119,7 @@ function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
             {track.title}
           </span>
           {item.addedBy === 'autofill' && (
-            <span className="bg-elevated text-muted shrink-0 rounded-full px-2 py-0.5 text-xs">
+            <span className="bg-elevated text-muted shrink-0 rounded-pill px-2 py-0.5 text-xs">
               Suggested
             </span>
           )}

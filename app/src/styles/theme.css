@@ -1,7 +1,9 @@
 @import 'tailwindcss';
+@import './skins.css';
 
 /* The theme layer (SDS §4.1). Components use only these tokens, so a skin is a
-   different set of values here. */
+   different set of values here. These are the Classic skin and the defaults of
+   every other (skins.css). */
 :root {
   --melody-window: #000000;
   --melody-panel: #171717;
@@ -15,8 +17,24 @@
   /* The edge of a control, where it has nothing else to show where it is. */
   --melody-control: #737373;
   --melody-header: #065f46;
+  /* How much of the header colour, artwork-derived or not, covers the panel. */
+  --melody-header-strength: 100%;
+  --melody-header-image: none;
+  --melody-window-image: none;
+  /* Laid over every panel; faint enough to leave text contrast alone. */
+  --melody-panel-image: none;
+  --melody-panel-border: 0 solid transparent;
+  --melody-panel-shadow: none;
+  --melody-art-shadow: none;
   --melody-radius-panel: 0.5rem;
+  --melody-radius-control: 0.375rem;
+  --melody-radius-small: 0.25rem;
+  --melody-radius-art: 0.375rem;
+  --melody-radius-pill: 9999px;
   --melody-font: 'Figtree Variable', system-ui, sans-serif;
+  --melody-font-display: var(--melody-font);
+  --melody-heading-transform: none;
+  --melody-heading-spacing: normal;
   color-scheme: dark;
 }
 
@@ -31,9 +49,45 @@
   --color-on-accent: var(--melody-on-accent);
   --color-danger: var(--melody-danger);
   --color-control: var(--melody-control);
-  --color-header: var(--melody-header);
   --radius-panel: var(--melody-radius-panel);
+  --radius-md: var(--melody-radius-control);
+  --radius-sm: var(--melody-radius-small);
+  --radius-art: var(--melody-radius-art);
+  --radius-pill: var(--melody-radius-pill);
   --font-sans: var(--melody-font);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--melody-font-display);
+    text-transform: var(--melody-heading-transform);
+    letter-spacing: var(--melody-heading-spacing);
+  }
+}
+
+@layer components {
+  /* A panel, or anything floating over one. */
+  .skin-panel {
+    background-image: var(--melody-panel-image);
+    border: var(--melody-panel-border);
+    box-shadow: var(--melody-panel-shadow);
+  }
+
+  .skin-art {
+    box-shadow: var(--melody-art-shadow);
+  }
+
+  .skin-header {
+    background-image:
+      var(--melody-header-image),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--melody-header) var(--melody-header-strength), var(--melody-panel)),
+        transparent
+      );
+  }
 }
 
 html,
@@ -43,7 +97,7 @@ body,
 }
 
 body {
-  background: var(--melody-window);
+  background: var(--melody-window-image), var(--melody-window);
   color: var(--melody-text);
   font-family: var(--melody-font);
 }

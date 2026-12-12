@@ -21,7 +21,7 @@ export function NowPlaying({ player, current }: { player: PlayerState; current: 
   const { track } = current
   const back = useRef<HTMLButtonElement>(null)
   const link = 'hover:text-fg hover:underline'
-  const action = 'text-muted hover:text-fg rounded-full px-3 py-2 text-sm font-bold'
+  const action = 'text-muted hover:text-fg rounded-pill px-3 py-2 text-sm font-bold'
 
   useEffect(() => {
     const opener = document.activeElement

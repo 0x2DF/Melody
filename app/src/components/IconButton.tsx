@@ -18,7 +18,7 @@ export function IconButton({ label, icon: Icon, size = 20, pressed, className, .
       title={label}
       aria-pressed={pressed}
       className={cn(
-        'text-muted hover:text-fg shrink-0 rounded-full p-2 disabled:cursor-not-allowed disabled:opacity-40',
+        'text-muted hover:text-fg shrink-0 rounded-pill p-2 disabled:cursor-not-allowed disabled:opacity-40',
         pressed && 'text-accent hover:text-accent',
         className,
       )}

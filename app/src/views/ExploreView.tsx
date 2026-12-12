@@ -53,7 +53,7 @@ function Chip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'rounded-full px-3 py-1 text-sm font-semibold',
+        'rounded-pill px-3 py-1 text-sm font-semibold',
         pressed ? 'bg-accent text-on-accent' : 'bg-elevated hover:opacity-80',
       )}
     >

@@ -7,6 +7,7 @@ import { OfflineSettings } from '../components/OfflineSettings'
 import { PresetsSettings } from '../components/PresetsSettings'
 import { ScanFolders } from '../components/ScanFolders'
 import { SettingSwitch } from '../components/SettingSwitch'
+import { SkinPicker } from '../components/SkinPicker'
 import { SourcesSettings } from '../components/SourcesSettings'
 import { ViewState } from '../components/ViewState'
 import { SHORTCUTS } from '../hooks/useShortcuts'
@@ -100,7 +101,7 @@ function Shortcuts() {
               <td className="py-2 pr-4">
                 <span className="flex flex-wrap gap-2">
                   {keys.map((key) => (
-                    <kbd key={key} className="bg-elevated rounded px-2 py-0.5 font-sans">
+                    <kbd key={key} className="bg-elevated rounded-sm px-2 py-0.5 font-sans">
                       {key}
                     </kbd>
                   ))}
@@ -146,6 +147,9 @@ export function SettingsView() {
     <>
       <Header title="Settings" />
       <div className="flex max-w-3xl flex-col gap-10 px-6 pb-8">
+        <Section title="Appearance">
+          {settings.data && <SkinPicker value={settings.data['ui.skin']} />}
+        </Section>
         <Section title="Library">
           <Library />
         </Section>

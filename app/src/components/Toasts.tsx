@@ -5,7 +5,12 @@ export function Toasts() {
     <Toaster
       position="bottom-center"
       toastOptions={{
-        style: { background: 'var(--melody-elevated)', color: 'var(--melody-text)' },
+        className: 'skin-panel',
+        style: {
+          background: 'var(--melody-elevated)',
+          color: 'var(--melody-text)',
+          borderRadius: 'var(--melody-radius-control)',
+        },
       }}
     />
   )

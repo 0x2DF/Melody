@@ -13,7 +13,7 @@ export function Button({ variant = 'primary', className, type = 'button', ...pro
     <button
       type={type}
       className={cn(
-        'rounded-full px-4 py-2 font-bold transition disabled:cursor-not-allowed disabled:opacity-50',
+        'rounded-pill px-4 py-2 font-bold transition disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         className,
       )}
