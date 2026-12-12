@@ -9,10 +9,18 @@
     "test": "pnpm --filter app test",
     "typecheck": "pnpm --filter app typecheck",
     "format": "prettier --write app",
-    "format:check": "prettier --check app"
+    "format:check": "prettier --check app",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:types": "supabase gen types --lang=typescript > supabase/functions/_shared/database.types.ts",
+    "test:db": "supabase test db",
+    "test:functions": "deno test --config supabase/functions/account/deno.json supabase/functions",
+    "test:stack": "node scripts/test-stack.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
-    "prettier": "^3.10.2"
+    "deno": "^2.9.9",
+    "prettier": "^3.10.2",
+    "supabase": "^3.6.0"
   }
 }

@@ -13,7 +13,7 @@ tracing.workspace = true
 regex = "1"
 rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 thiserror = "2"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "time"] }
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 lofty = "0.26"
@@ -23,7 +23,14 @@ unicode-normalization = "0.1.26"
 uuid = { version = "1.29.3", features = ["v4"] }
 ts-rs = { version = "12", features = ["serde-json-impl"] }
 fastrand = "2"
+base64 = "0.22"
+getrandom = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+sha2 = "0.11"
+url = "2"
 
 [dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
 tempfile = "3"
 walkdir = "2"

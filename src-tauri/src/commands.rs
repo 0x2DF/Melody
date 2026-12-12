@@ -1,12 +1,13 @@
 //! IPC commands. Each one is a thin wrapper over the core, and must also be
 //! listed in `build.rs` and the capability file.
 
+use melody_core::accounts::{Accounts, MAX_AVATAR_FILE};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, FolderListing, Lyrics, PlayScope, PlayerState, Playlist,
+    Album, AlbumQuery, Artist, AuthState, FolderListing, Lyrics, PlayScope, PlayerState, Playlist,
     PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder,
-    ScanReportEntry, SearchResults, SearchScope, Track, TrackPage, TrackQuery,
+    ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Track, TrackPage, TrackQuery,
 };
 use melody_core::platform::{FileFilter, Platform};
 use melody_core::player::Player;
@@ -14,7 +15,8 @@ use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
 use melody_core::{AppError, Result};
 use serde_json::{Map, Value};
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
 /// Runs database and file work off the async runtime's threads.
 async fn blocking<T: Send + 'static>(
@@ -434,4 +436,78 @@ pub async fn favorite_toggle(playlists: State<'_, Playlists>, track_id: String) 
 pub async fn lyrics_get(lyrics: State<'_, LyricsReader>, track_id: String) -> Result<Lyrics> {
     let lyrics = lyrics.inner().clone();
     blocking(move || lyrics.get(&track_id)).await
+}
+
+#[tauri::command]
+pub async fn auth_state(accounts: State<'_, Accounts>) -> Result<AuthState> {
+    accounts.state()
+}
+
+/// A password passes straight to the core and is not kept.
+#[tauri::command]
+pub async fn auth_sign_up(
+    accounts: State<'_, Accounts>,
+    email: String,
+    password: String,
+) -> Result<SignUpOutcome> {
+    accounts.sign_up(&email, &password).await
+}
+
+#[tauri::command]
+pub async fn auth_sign_in_password(
+    accounts: State<'_, Accounts>,
+    email: String,
+    password: String,
+) -> Result<()> {
+    accounts.sign_in_password(&email, &password).await
+}
+
+#[tauri::command]
+pub async fn auth_sign_in_magic_link(accounts: State<'_, Accounts>, email: String) -> Result<()> {
+    accounts.send_magic_link(&email).await
+}
+
+/// Opens the browser; the sign-in finishes through a `melody://` link.
+#[tauri::command]
+pub async fn auth_sign_in_google(app: AppHandle, accounts: State<'_, Accounts>) -> Result<()> {
+    let url = accounts.google_url().await?;
+    app.opener().open_url(url, None::<&str>).map_err(|error| {
+        tracing::error!(%error, "could not open the browser");
+        AppError::new("BROWSER_FAILED", "The browser could not be opened.")
+    })
+}
+
+#[tauri::command]
+pub async fn auth_sign_out(accounts: State<'_, Accounts>) -> Result<()> {
+    accounts.sign_out().await
+}
+
+#[tauri::command]
+pub async fn account_update(accounts: State<'_, Accounts>, display_name: String) -> Result<()> {
+    accounts.set_display_name(&display_name).await
+}
+
+/// The picture is chosen in the system dialog, so the UI never supplies a path.
+#[tauri::command]
+pub async fn account_set_avatar(
+    platform: State<'_, Platform>,
+    accounts: State<'_, Accounts>,
+) -> Result<()> {
+    let filter = FileFilter {
+        label: "Picture",
+        extensions: &["png", "jpg", "jpeg"],
+    };
+    let Some(file) = platform
+        .file_dialogs
+        .open_file(filter, MAX_AVATAR_FILE)
+        .await?
+    else {
+        return Ok(());
+    };
+    accounts.set_avatar(&file.bytes).await
+}
+
+#[tauri::command]
+pub async fn account_delete(accounts: State<'_, Accounts>) -> Result<()> {
+    accounts.delete_account().await
 }

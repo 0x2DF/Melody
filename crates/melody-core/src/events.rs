@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::broadcast;
 
 use crate::error::AppError;
-use crate::model::{PlayerPosition, PlayerState, QueueItem, ScanProgress, ScanSummary};
+use crate::model::{AuthState, PlayerPosition, PlayerState, QueueItem, ScanProgress, ScanSummary};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreEvent {
@@ -26,6 +26,10 @@ pub enum CoreEvent {
     PlaylistsChanged,
     /// A play was recorded, which the recent plays and 100 Most Played follow.
     HistoryChanged,
+    /// The session, the tier or a feature gate changed.
+    AuthChanged(Box<AuthState>),
+    /// A sign-in link could not be used.
+    AuthError(AppError),
 }
 
 impl CoreEvent {
@@ -43,6 +47,8 @@ impl CoreEvent {
             CoreEvent::QueueChanged => "queue:changed",
             CoreEvent::PlaylistsChanged => "playlists:changed",
             CoreEvent::HistoryChanged => "history:changed",
+            CoreEvent::AuthChanged(_) => "auth:changed",
+            CoreEvent::AuthError(_) => "auth:error",
         }
     }
 
@@ -58,7 +64,8 @@ impl CoreEvent {
             CoreEvent::PlayerState(state) => json!(state),
             CoreEvent::PlayerPosition(position) => json!(position),
             CoreEvent::TrackChanged(item) => json!(item),
-            CoreEvent::PlayerError(error) => json!(error),
+            CoreEvent::PlayerError(error) | CoreEvent::AuthError(error) => json!(error),
+            CoreEvent::AuthChanged(state) => json!(state),
         }
     }
 }

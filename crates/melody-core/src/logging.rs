@@ -30,6 +30,8 @@ static PATTERNS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
             r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@",
             "${1}[redacted]@",
         ),
+        // The one-time code of a sign-in link.
+        (r#"([?&#](?:auth_)?code=)[^&\s"']+"#, "${1}[redacted]"),
         // name=value and "name": "value" pairs.
         (
             r#"(?i)([a-z_-]*(?:password|passwd|token|secret|api_?key|credential)[a-z_-]*\\?["']?\s*[:=]\s*\\?["']?)[^\s"'&,;}\\]+"#,
@@ -119,6 +121,7 @@ mod tests {
             "api_key: s3cr3t",
             "/rest/stream?u=bob&t=s3cr3t&s=s3cr3t&id=1",
             "/rest/ping?apiKey=s3cr3t",
+            "melody://auth/callback?code=s3cr3t",
         ] {
             let clean = redact(line);
             assert!(!clean.contains("s3cr3t"), "leaked: {line} -> {clean}");

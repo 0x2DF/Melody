@@ -9,8 +9,9 @@ mod watch_tests;
 use std::sync::Arc;
 
 use melody_audio::{DeviceBackend, Engine};
+use melody_core::accounts::{Accounts, Config};
 use melody_core::db::Database;
-use melody_core::events::EventBus;
+use melody_core::events::{CoreEvent, EventBus};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
 use melody_core::platform::{Platform, PlaybackEngine};
@@ -18,6 +19,7 @@ use melody_core::player::Player;
 use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tokio::sync::broadcast::error::RecvError;
 
 pub fn run() {
@@ -55,7 +57,20 @@ pub fn run() {
             let settings = Settings::new(db.clone(), events.clone());
             app.manage(Playlists::new(db.clone(), events.clone()));
             app.manage(LyricsReader::new(db.clone(), platform.library_fs.clone()));
-            app.manage(start_player(&platform, db, events, settings.clone())?);
+            let accounts = Accounts::new(
+                backend(),
+                db.clone(),
+                events.clone(),
+                platform.secrets.clone(),
+                data_dir.join("avatars"),
+            )?;
+            app.manage(start_player(
+                &platform,
+                db,
+                events.clone(),
+                settings.clone(),
+            )?);
+            start_accounts(app, accounts, events);
             app.manage(settings);
             app.manage(library);
             app.manage(platform);
@@ -109,7 +124,16 @@ pub fn run() {
             commands::playlist_export,
             commands::playlist_import,
             commands::favorite_toggle,
-            commands::lyrics_get
+            commands::lyrics_get,
+            commands::auth_state,
+            commands::auth_sign_up,
+            commands::auth_sign_in_password,
+            commands::auth_sign_in_magic_link,
+            commands::auth_sign_in_google,
+            commands::auth_sign_out,
+            commands::account_update,
+            commands::account_set_avatar,
+            commands::account_delete
         ])
         .build(tauri::generate_context!())
         .expect("error while running Melody")
@@ -120,6 +144,43 @@ pub fn run() {
                 player.shutdown();
             }
         });
+}
+
+/// The backend this build signs in to. A build made without it works fully
+/// offline and offers no accounts.
+fn backend() -> Option<Config> {
+    Config::new(
+        option_env!("MELODY_SUPABASE_URL"),
+        option_env!("MELODY_SUPABASE_KEY"),
+    )
+}
+
+/// Keeps the session current and hands sign-in links to the core.
+fn start_accounts(app: &mut tauri::App, accounts: Accounts, events: EventBus) {
+    let open = move |accounts: Accounts, urls: Vec<tauri::Url>| {
+        let events = events.clone();
+        tauri::async_runtime::spawn(async move {
+            for url in urls {
+                if let Err(error) = accounts.open_link(url.as_str()).await {
+                    events.emit(CoreEvent::AuthError(error));
+                }
+            }
+        });
+    };
+    // Installers register the scheme; a development build does it itself.
+    #[cfg(debug_assertions)]
+    if let Err(error) = app.deep_link().register_all() {
+        tracing::warn!(%error, "could not register the melody:// scheme");
+    }
+    // The link that started the app, then the ones forwarded while it runs.
+    if let Ok(Some(urls)) = app.deep_link().get_current() {
+        open(accounts.clone(), urls);
+    }
+    let linked = accounts.clone();
+    app.deep_link()
+        .on_open_url(move |event| open(linked.clone(), event.urls()));
+    tauri::async_runtime::spawn(accounts.clone().run());
+    app.manage(accounts);
 }
 
 /// Connects the audio engine, the player and the OS media controls.

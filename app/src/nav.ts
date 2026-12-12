@@ -2,16 +2,7 @@ import type { IconType } from 'react-icons'
 import { HiHome } from 'react-icons/hi'
 import { BiSearch } from 'react-icons/bi'
 import { MdExplore, MdGroups, MdRadio } from 'react-icons/md'
-
-export type Feature =
-  | 'catalog_sources'
-  | 'manifest_generation'
-  | 'offline_cache'
-  | 'explore'
-  | 'online_lyrics'
-  | 'recommendations'
-  | 'radio'
-  | 'jam'
+import type { Feature } from './ipc/auth'
 
 export interface NavItem {
   id: string

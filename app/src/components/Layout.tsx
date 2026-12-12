@@ -12,6 +12,7 @@ import { NowPlaying } from './NowPlaying'
 import { PlayerBar } from './PlayerBar'
 import { QueuePanel } from './QueuePanel'
 import { ScrollContext } from './ScrollContext'
+import { SignInModal } from './SignInModal'
 import { Sidebar } from './Sidebar'
 import { Toasts } from './Toasts'
 import { Welcome } from './Welcome'
@@ -72,6 +73,7 @@ export function Layout() {
         </div>
       )}
       <CreatePlaylistModal />
+      <SignInModal />
       <Toasts />
     </RadixTooltip.Provider>
   )

@@ -1,4 +1,5 @@
 import type { AppError } from './generated/AppError'
+import type { AuthState } from './generated/AuthState'
 import type { PlayerPosition } from './generated/PlayerPosition'
 import type { PlayerState } from './generated/PlayerState'
 import type { ScanProgress } from './generated/ScanProgress'
@@ -18,6 +19,8 @@ export interface CoreEvents {
   'queue:changed': null
   'playlists:changed': null
   'history:changed': null
+  'auth:changed': AuthState
+  'auth:error': AppError
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(

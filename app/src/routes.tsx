@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
+import type { Feature } from './ipc/auth'
 import { AlbumsView } from './views/AlbumsView'
 import { AlbumView } from './views/AlbumView'
 import { ArtistsView } from './views/ArtistsView'
@@ -7,6 +8,7 @@ import { ArtistView } from './views/ArtistView'
 import { PlaylistsView } from './views/PlaylistsView'
 import { PlaylistView } from './views/PlaylistView'
 import { FoldersView } from './views/FoldersView'
+import { GatedView } from './views/GatedView'
 import { HomeView } from './views/HomeView'
 import { ScanReportView } from './views/ScanReportView'
 import { SearchView } from './views/SearchView'
@@ -14,7 +16,9 @@ import { SettingsView } from './views/SettingsView'
 import { SongsView } from './views/SongsView'
 import { ViewPlaceholder } from './views/ViewPlaceholder'
 
-const placeholder = (title: string) => <ViewPlaceholder key={title} title={title} />
+const gated = (title: string, feature: Feature) => (
+  <GatedView key={feature} title={title} feature={feature} />
+)
 
 /** The views in SDS §4.4 that are pages; the rest are overlays. */
 export const VIEWS = [
@@ -29,9 +33,9 @@ export const VIEWS = [
   { path: '/album/:id', title: 'Album', element: <AlbumView /> },
   { path: '/artist/:id', title: 'Artist', element: <ArtistView /> },
   { path: '/playlist/:id', title: 'Playlist', element: <PlaylistView /> },
-  { path: '/explore', title: 'Explore', element: placeholder('Explore') },
-  { path: '/radio', title: 'Radio', element: placeholder('Radio') },
-  { path: '/jam', title: 'Jam', element: placeholder('Jam') },
+  { path: '/explore', title: 'Explore', element: gated('Explore', 'explore') },
+  { path: '/radio', title: 'Radio', element: gated('Radio', 'radio') },
+  { path: '/jam', title: 'Jam', element: gated('Jam', 'jam') },
   { path: '/settings', title: 'Settings', element: <SettingsView /> },
 ]
 

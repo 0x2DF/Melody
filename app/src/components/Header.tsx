@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { RxCaretLeft, RxCaretRight } from 'react-icons/rx'
 import { useNavigate } from 'react-router'
+import { HeaderAccount } from './Profile'
 
 interface Props {
   title: string
@@ -27,6 +28,9 @@ export function Header({ title, color, artwork, children }: Props) {
         <button type="button" aria-label="Forward" className={button} onClick={() => navigate(1)}>
           <RxCaretRight size={28} aria-hidden />
         </button>
+        <div className="ml-auto">
+          <HeaderAccount />
+        </div>
       </div>
       <div className="flex items-end gap-6">
         {artwork}
