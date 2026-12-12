@@ -121,6 +121,9 @@ The core crates have no Tauri dependency. That lets them be tested headless and 
 ## 3. Platform Abstraction
 
 ```rust
+/// Shows a skin's icon for the running app.
+trait AppIcon: Send + Sync { fn show(&self, skin: &str) -> Result<()>; }
+
 /// Enumerates and reads audio files under user-granted folders.
 trait LibraryFs: Send + Sync {
     fn walk(&self, root: &FolderRef) -> Result<Box<dyn Iterator<Item = FileEntry>>>;
@@ -147,6 +150,7 @@ trait PlaybackHost { fn start(&self, engine: Arc<dyn PlaybackEngine>); fn stop(&
 | `SecretStore` | `keyring` | Android Keystore-backed encrypted preferences |
 | `MediaControls` | `souvlaki` | `MediaSession` via Kotlin plugin |
 | `PlaybackHost` | The app process | Foreground service (media playback type) that keeps the Rust engine alive with the UI closed |
+| `AppIcon` | `WM_SETICON`, small and big, on the main window | Launcher activity aliases |
 
 `SecretStore` values are limited to 2,560 bytes, the Windows Credential Manager maximum. The core stores only small secrets there and refuses a larger one with a message.
 
@@ -157,7 +161,39 @@ On both platforms the first run prompts for folders through `FolderPicker`. No d
 ## 4. UI Design
 
 ### 4.1 Visual Language
-These tokens are derived from Melody v1.
+
+#### Theme layer and skins
+Every visual choice is a `--melody-*` CSS variable, mapped into Tailwind. Components use only these tokens, plus four classes that apply the ones Tailwind has no utility for: `skin-panel` (panels and floating surfaces), `skin-art` (artwork), `skin-header` (view headers) and headings (display typeface). `styles/theme.css` declares the Classic skin, which is also the default of every token; `styles/skins.css` declares each other skin under `:root[data-skin='<id>']`. Layout, spacing and row heights are the same in all skins.
+
+| Group | Tokens |
+|---|---|
+| Colour | window, panel, elevated, hover, text, text-muted, accent, on-accent, danger, control |
+| Header | header (colour), header-strength (how much of it covers the panel), header-image |
+| Surface | window-image, panel-image, panel-border, panel-shadow, art-shadow |
+| Shape | radius-panel, radius-control, radius-small, radius-art, radius-pill |
+| Type | font, font-display, heading-transform, heading-spacing |
+
+| Skin | `id` | Character |
+|---|---|---|
+| Classic | `classic` | Near-black, neutral panels, green accent, Figtree |
+| Neon Grid | `neon` | Violet and magenta synthwave, glowing edges, Exo 2 |
+| Liner Notes | `liner` | Light cream and burnt orange, Fraunces headings |
+| Concrete | `concrete` | Light brutalism: square, thick rules, offset shadows, Space Grotesk |
+| Phosphor | `phosphor` | Green terminal, scanlines, JetBrains Mono |
+| Tidepool | `tidepool` | Deep teal and aqua, large radii, Nunito |
+| Bubblegum | `bubblegum` | Light candy pink, very round, Fredoka |
+| Walnut Hi-Fi | `walnut` | Wood grain and brass, DM Serif Display headings |
+| Blueprint | `blueprint` | Drafting blue, grid, dashed borders, IBM Plex Mono |
+| Risograph | `riso` | Light two-ink print, Syne headings |
+| Aurora | `aurora` | Night sky glows, violet accent, Outfit |
+| Gilded Deco | `deco` | Black and gold, double rules, Poiret One headings |
+
+Fonts are open-licence `@fontsource` packages bundled with the app; the CSP allows no remote fonts. The chosen skin is the `ui.skin` setting, which the core validates. `useSkin` sets `data-skin` on the document element and keeps a copy in `localStorage`, used only to paint the next start before the settings arrive.
+
+Each skin has one icon, drawn as `app/src/assets/skins/<id>.svg` (shown in Settings) and rendered to `src-tauri/icons/skins/<id>.png` (256 px) with `pnpm tauri icon <svg> -o <dir> --png 256`. The app crate embeds the PNGs and shows the chosen one through `AppIcon` at startup and on every settings change. The executable and installer use the Classic icon.
+
+#### Classic tokens
+These are derived from Melody v1.
 
 | Token | Value |
 |---|---|
@@ -172,7 +208,7 @@ These tokens are derived from Melody v1.
 | Typeface | Figtree |
 | Icons | `react-icons` |
 
-Text meets 4.5:1 against its background, including the faded rows of unavailable and played tracks (75% opacity), and control edges meet 3:1. A test reads the tokens and checks these pairs.
+In every skin, text meets 4.5:1 against its background, including the faded rows of unavailable and played tracks (75% opacity) and headers coloured from artwork, and control edges meet 3:1. A test reads the tokens of each skin and checks these pairs.
 
 ### 4.2 Layout
 ```
@@ -228,7 +264,7 @@ const NAV: NavItem[] = [
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
-| Settings | Sections per SRS Requirement 20. Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
+| Settings | Sections per SRS Requirement 20. Appearance is a radio group of skins, each with its icon; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
 | Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play |
 

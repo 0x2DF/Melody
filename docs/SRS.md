@@ -15,7 +15,7 @@ A signed-in user can extend the library with **catalog sources** they control. T
 - Internet **radio**.
 - **Jam**: a shared queue that guests on the same Wi-Fi add to, played on the host's device.
 
-The look and feel follows the familiar dark "streaming app" layout:
+The layout follows the familiar "streaming app" arrangement, dark by default and re-skinnable:
 - A sidebar with navigation and a library panel.
 - Content views with gradient headers.
 - Card grids and track rows.
@@ -81,8 +81,9 @@ When an Unregistered user opens a gated view, the system SHALL show a sign-in sp
 ## 3. Application Layout & Look and Feel
 
 ### 3.1 Visual Style
-- Dark theme: near-black window, dark neutral content panels, a single green accent colour.
-- Rounded panels, gradient view headers, a clean sans-serif typeface.
+- The default skin, Classic, is a dark theme: near-black window, dark neutral content panels, a single green accent colour, rounded panels and a clean sans-serif typeface.
+- The user can choose among Classic and at least ten other skins (Requirement 20). A skin changes colours, typeface, shapes, borders, textures and the app icon; layout and views are the same in all of them.
+- Gradient view headers.
 - Album art leads: card grids for albums, artists, playlists and stations; compact rows for tracks.
 
 ### 3.2 Window Layout
@@ -494,6 +495,7 @@ The same views adapt to a phone layout:
 
 **Acceptance Criteria:**
 1. Settings SHALL include:
+   - **Appearance:** the skin, applied as soon as it is chosen.
    - **Library:** scan folders, rescan, scan report.
    - **Playback:** queue behaviour (replace or add), gapless, volume normalisation (ReplayGain).
    - **Sources:** catalog sources and preset source visibility. Registered only.
@@ -504,6 +506,8 @@ The same views adapt to a phone layout:
    - **Reset:** restore all settings to defaults.
 2. Settings SHALL be saved immediately and survive crashes. An interrupted change SHALL leave the last saved value.
 3. Resetting to defaults SHALL require confirmation and SHALL NOT delete playlists or scan folders.
+4. Each skin SHALL have its own app icon, shown on the running window's title bar, taskbar button and task switcher entry. The installed executable and its shortcuts keep the Classic icon.
+5. Every skin SHALL meet WCAG 2.1 AA contrast.
 
 ---
 
