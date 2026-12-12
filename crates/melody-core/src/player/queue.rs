@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
 use crate::identity::source_track_id;
-use crate::model::{QueueMode, Repeat, Track};
+use crate::model::{Origin, QueueMode, Repeat, Track};
 
 pub(crate) const MAX_ENTRIES: usize = 10_000;
 
@@ -32,6 +32,13 @@ pub(crate) enum MediaRef {
         mbid: Option<String>,
         duration_ms: Option<u64>,
     },
+    Preset {
+        source_id: String,
+        item_id: String,
+        track_key: String,
+        mbid: Option<String>,
+        duration_ms: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,6 +56,15 @@ impl MediaRef {
     /// A reference to `track` as it is now.
     pub fn of(track: &Track) -> Self {
         match (&track.source_id, &track.item_id) {
+            (Some(source_id), Some(item_id)) if track.origin == Origin::Preset => {
+                MediaRef::Preset {
+                    source_id: source_id.clone(),
+                    item_id: item_id.clone(),
+                    track_key: track.track_key.clone(),
+                    mbid: track.mbid.clone(),
+                    duration_ms: track.duration_ms,
+                }
+            }
             (Some(source_id), Some(item_id)) => MediaRef::Catalog {
                 source_id: source_id.clone(),
                 item_id: item_id.clone(),
@@ -70,6 +86,9 @@ impl MediaRef {
         match self {
             MediaRef::Library { file_id, .. } => file_id.clone(),
             MediaRef::Catalog {
+                source_id, item_id, ..
+            }
+            | MediaRef::Preset {
                 source_id, item_id, ..
             } => source_track_id(source_id, item_id),
         }

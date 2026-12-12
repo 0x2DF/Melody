@@ -93,8 +93,19 @@ pub(crate) fn remembered(media: &MediaRef, snapshot: &Snapshot) -> Track {
             track_key,
             mbid,
             duration_ms,
+        }
+        | MediaRef::Preset {
+            source_id,
+            item_id,
+            track_key,
+            mbid,
+            duration_ms,
         } => (
-            Origin::Catalog,
+            if matches!(media, MediaRef::Preset { .. }) {
+                Origin::Preset
+            } else {
+                Origin::Catalog
+            },
             Some(source_id.clone()),
             Some(item_id.clone()),
             track_key,
@@ -392,6 +403,9 @@ pub(crate) fn append(transaction: &Transaction, id: &str, entries: &[NewEntry]) 
             MediaRef::Catalog {
                 track_key, mbid, ..
             } => ("catalog", track_key, mbid),
+            MediaRef::Preset {
+                track_key, mbid, ..
+            } => ("preset", track_key, mbid),
         };
         insert.execute(params![
             uuid::Uuid::new_v4().to_string(),

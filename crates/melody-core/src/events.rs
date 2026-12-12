@@ -5,7 +5,8 @@ use tokio::sync::broadcast;
 
 use crate::error::AppError;
 use crate::model::{
-    AuthState, ManifestProgress, PlayerPosition, PlayerState, QueueItem, ScanProgress, ScanSummary,
+    AuthState, ManifestProgress, PlayerPosition, PlayerState, QueueItem, RemoteResults,
+    ScanProgress, ScanSummary,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +40,10 @@ pub enum CoreEvent {
     /// Something pinned could not be kept.
     CacheError(AppError),
     ManifestProgress(ManifestProgress),
+    /// One source's answer to the search under way.
+    RemoteResults(Box<RemoteResults>),
+    /// Something the Explore view shows has been completed, such as covers.
+    ExploreChanged,
 }
 
 impl CoreEvent {
@@ -62,6 +67,8 @@ impl CoreEvent {
             CoreEvent::CacheChanged => "cache:changed",
             CoreEvent::CacheError(_) => "cache:error",
             CoreEvent::ManifestProgress(_) => "manifest:progress",
+            CoreEvent::RemoteResults(_) => "search:remote_results",
+            CoreEvent::ExploreChanged => "explore:changed",
         }
     }
 
@@ -75,7 +82,9 @@ impl CoreEvent {
             | CoreEvent::PlaylistsChanged
             | CoreEvent::HistoryChanged
             | CoreEvent::SourcesChanged
-            | CoreEvent::CacheChanged => Value::Null,
+            | CoreEvent::CacheChanged
+            | CoreEvent::ExploreChanged => Value::Null,
+            CoreEvent::RemoteResults(results) => json!(results),
             CoreEvent::ManifestProgress(progress) => json!(progress),
             CoreEvent::PlayerState(state) => json!(state),
             CoreEvent::PlayerPosition(position) => json!(position),

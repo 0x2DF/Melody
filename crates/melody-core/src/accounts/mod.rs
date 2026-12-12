@@ -183,14 +183,16 @@ impl Accounts {
             .any(|gate| gate.feature == feature && state.tier >= gate.min_tier))
     }
 
-    /// Writes down whether catalog sources may be used, which every query
-    /// follows, and tells the views when that changes.
+    /// Writes down whether catalog and preset sources may be used, which every
+    /// query follows, and tells the views when that changes.
     fn apply_access(&self) -> Result<()> {
         let unlocked = self.can_use(Feature::CatalogSources)?;
+        let presets = self.can_use(Feature::Explore)?;
         let changed = self.inner.db.write(move |connection| {
             Ok(connection.execute(
-                "UPDATE source_access SET unlocked = ?1 WHERE unlocked <> ?1",
-                [unlocked],
+                "UPDATE source_access SET unlocked = ?1, presets_unlocked = ?2
+                 WHERE unlocked <> ?1 OR presets_unlocked <> ?2",
+                [unlocked, presets],
             )? > 0)
         })?;
         if changed {
@@ -280,8 +282,19 @@ impl Accounts {
         self.publish()
     }
 
+    /// Fetches the gates and, when signed in, the preset sources.
     async fn fetch_gates(&self, api: &Api) -> Result<()> {
         let token = self.memory().access.as_ref().map(|a| a.token.clone());
+        if let Some(token) = &token {
+            // What was fetched before stands while this fails.
+            match api.presets(token).await {
+                Ok(rows) => {
+                    crate::sources::save_presets(&self.inner.db, rows)?;
+                    self.inner.events.emit(CoreEvent::SourcesChanged);
+                }
+                Err(error) => tracing::warn!(?error, "could not fetch the preset sources"),
+            }
+        }
         match api.gates(token.as_deref()).await {
             Ok(rows) => {
                 store::save_gates(&self.inner.db, rows, now_ms())?;

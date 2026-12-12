@@ -19,7 +19,7 @@ use crate::db::Database;
 use crate::error::{AppError, Result};
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
-    Album, AlbumQuery, Artist, FolderListing, ScanFolder, ScanReportEntry, ScanSummary,
+    Album, AlbumQuery, Artist, FolderListing, Origin, ScanFolder, ScanReportEntry, ScanSummary,
     SearchResults, SearchScope, Track, TrackPage, TrackQuery,
 };
 use crate::platform::{FolderRef, LibraryFs};
@@ -222,14 +222,20 @@ impl Library {
     }
 
     pub fn search(&self, query: &str, scopes: &[SearchScope]) -> Result<SearchResults> {
-        if !scopes.contains(&SearchScope::Library) {
-            return Ok(SearchResults::default());
-        }
-        let library = self
-            .inner
-            .db
-            .read(|connection| queries::search(connection, query))?;
-        Ok(SearchResults { library })
+        let wanted = |scope, origin| {
+            if scopes.contains(&scope) {
+                self.inner
+                    .db
+                    .read(|connection| queries::search(connection, query, origin))
+            } else {
+                Ok(Vec::new())
+            }
+        };
+        Ok(SearchResults {
+            library: wanted(SearchScope::Library, Origin::Library)?,
+            catalog: wanted(SearchScope::Catalog, Origin::Catalog)?,
+            remote: Vec::new(),
+        })
     }
 
     /// The thumbnail for an artwork id, or `None` for anything else. Only a

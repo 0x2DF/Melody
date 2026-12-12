@@ -5,23 +5,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
+pub(crate) use super::remote::Error;
 use super::remote::{self, Listing, MAX_ITEMS, RemoteTrack};
 use crate::net::{self, FetchError, Site};
 
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 const PAGE: usize = 500;
-
-#[derive(Debug, PartialEq)]
-pub(crate) enum Error {
-    Fetch(FetchError),
-    Invalid(String),
-}
-
-impl From<FetchError> for Error {
-    fn from(error: FetchError) -> Self {
-        Error::Fetch(error)
-    }
-}
 
 /// The server's address as the base its methods hang from.
 pub(crate) fn base(url: &Url) -> Url {
@@ -150,6 +139,27 @@ fn take_array(value: &mut Value) -> Vec<Value> {
         Value::Array(items) => items,
         _ => Vec::new(),
     }
+}
+
+/// The songs matching `query`, as the server ranks them.
+pub(crate) async fn search(site: &Site, query: &str, count: usize) -> Result<Listing, Error> {
+    let count = count.to_string();
+    let mut answer = call(
+        site,
+        "search3",
+        &[
+            ("query", query),
+            ("artistCount", "0"),
+            ("albumCount", "0"),
+            ("songCount", &count),
+        ],
+    )
+    .await?;
+    let mut listing = Listing::default();
+    for song in take_array(&mut answer["searchResult3"]["song"]) {
+        add(site, &mut listing, song)?;
+    }
+    Ok(listing)
 }
 
 /// Every song: paged `search3` with an empty query, or a walk of the artists

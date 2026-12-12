@@ -1,12 +1,26 @@
 //! What a source adapter reports, with everything from outside bounded.
 
 use crate::library::{AUDIO_EXTENSIONS, UNKNOWN_ARTIST};
+use crate::net::FetchError;
 
 const MAX_TEXT: usize = 1_000;
 const MAX_URL: usize = 4_096;
 const MAX_GENRES: usize = 16;
 const MAX_DURATION_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 pub(crate) const MAX_ITEMS: usize = 200_000;
+
+/// Why a source that answers queries could not be read.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Error {
+    Fetch(FetchError),
+    Invalid(String),
+}
+
+impl From<FetchError> for Error {
+    fn from(error: FetchError) -> Self {
+        Error::Fetch(error)
+    }
+}
 
 /// A track as a source describes it.
 #[derive(Debug, Clone, Default, PartialEq)]

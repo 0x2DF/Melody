@@ -27,8 +27,10 @@ use crate::model::{
 use crate::platform::{LibraryFs, MediaCommand, MediaControls, NowPlaying, PlaybackState};
 use crate::settings::Settings;
 use crate::time::now_ms;
+pub(crate) use queue::MediaRef;
 use queue::{Entry, MAX_ENTRIES, Queue, Removed};
 use resolve::Location;
+pub(crate) use resolve::by_ids;
 use store::Levels;
 
 /// Previous restarts the track when this far into it.

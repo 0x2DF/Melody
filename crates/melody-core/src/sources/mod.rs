@@ -1,13 +1,20 @@
 //! Catalog sources (SDS §6.3): adding and removing them, keeping their tracks
 //! mirrored in the index, and saying how to reach them.
 
+mod archive;
+mod discover;
+#[cfg(test)]
+mod discover_tests;
 pub(crate) mod generate;
+mod jamendo;
 mod manifest;
-
-pub use generate::{ManifestGenerator, ManifestRequest};
+mod presets;
 mod remote;
 mod store;
 mod subsonic;
+
+pub use generate::{ManifestGenerator, ManifestRequest};
+pub(crate) use presets::{PresetRow, save_presets};
 
 #[cfg(test)]
 pub(crate) mod testing;
@@ -34,6 +41,7 @@ use crate::platform::SecretStore;
 use crate::time::now_ms;
 
 const REFRESH_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Sources refreshed at startup begin this far apart.
 const STAGGER: Duration = Duration::from_secs(3);
 /// A Subsonic index is read in full again after this long.
@@ -240,6 +248,12 @@ impl Sources {
             .inner
             .db
             .read(|connection| store::stored(connection, id))?;
+        if matches!(
+            stored.kind,
+            SourceKind::Jamendo | SourceKind::InternetArchive
+        ) {
+            return Err(store::not_found());
+        }
         let url = change.url.as_deref().map(parse_url).transpose()?;
         if let Some(auth) = &change.auth {
             check_auth(stored.kind, auth)?;
@@ -276,6 +290,10 @@ impl Sources {
 
     /// Removes a source, its tracks and its credentials.
     pub fn remove(&self, id: &str) -> Result<()> {
+        // Only an administrator takes a preset away.
+        if self.get(id)?.is_preset {
+            return Err(store::not_found());
+        }
         store::delete(&self.inner.db, id)?;
         self.inner.secrets.delete(&secret_key(id))?;
         self.inner.events.emit(CoreEvent::SourcesChanged);
@@ -295,6 +313,10 @@ impl Sources {
 
     /// Records that reaching a source failed, such as while streaming from it.
     pub(crate) fn report_failure(&self, id: &str, error: &FetchError) {
+        // A preset is asked live, so nothing would ever clear the mark.
+        if self.get(id).is_ok_and(|source| source.is_preset) {
+            return;
+        }
         let status = match error {
             FetchError::Auth => SourceStatus::AuthFailed,
             FetchError::Unreachable => SourceStatus::Unreachable,
@@ -375,14 +397,18 @@ impl Sources {
             Ok(Some(listing)) => {
                 store::apply(&self.inner.db, &stored, listing)?;
                 self.tracks_changed();
-                self.fetch_artwork(id, &site).await?;
+                if self.fetch_artwork(id, &site, None).await? {
+                    self.tracks_changed();
+                }
             }
             Ok(None) => {
                 store::unchanged(&self.inner.db, id, None)?;
                 if previous != SourceStatus::Online {
                     self.tracks_changed();
                 }
-                self.fetch_artwork(id, &site).await?;
+                if self.fetch_artwork(id, &site, None).await? {
+                    self.tracks_changed();
+                }
             }
             Err(Failure::Fetch(error)) => {
                 let status = match error {
@@ -401,12 +427,13 @@ impl Sources {
         Ok(())
     }
 
-    /// Fetches a cover for each album that has none. A cover that cannot be had
-    /// is left for the next refresh.
-    async fn fetch_artwork(&self, id: &str, site: &Site) -> Result<()> {
-        let wanted = store::missing_artwork(&self.inner.db, id)?;
+    /// Fetches a cover for each album that has none, among `only` when given.
+    /// A cover that cannot be had is left for the next time. `true` when any
+    /// was stored.
+    async fn fetch_artwork(&self, id: &str, site: &Site, only: Option<&[String]>) -> Result<bool> {
+        let wanted = store::missing_artwork(&self.inner.db, id, only)?;
         if wanted.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         let cache = Arc::new(ArtworkCache::new(&self.inner.artwork_dir));
         let site = Arc::new(site.clone());
@@ -440,10 +467,7 @@ impl Sources {
                 }
             }
         }
-        if stored > 0 {
-            self.tracks_changed();
-        }
-        Ok(())
+        Ok(stored > 0)
     }
 
     fn keep_artwork(&self, source_id: &str, album: String, artwork: Artwork) -> Result<()> {
@@ -493,7 +517,14 @@ impl Sources {
     pub async fn run(self) {
         let mut refreshed_at = None::<tokio::time::Instant>;
         let mut full = true;
+        let mut pruned_at = None::<tokio::time::Instant>;
         loop {
+            if pruned_at.is_none_or(|at| at.elapsed() >= PRUNE_EVERY) {
+                pruned_at = Some(tokio::time::Instant::now());
+                if let Err(error) = presets::prune(&self.inner.db, now_ms()) {
+                    tracing::warn!(%error, "could not clear old preset results");
+                }
+            }
             let due = refreshed_at.is_none_or(|at| at.elapsed() >= REFRESH_EVERY);
             if due && require_access(&self.inner.db).is_ok() {
                 refreshed_at = Some(tokio::time::Instant::now());

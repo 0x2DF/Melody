@@ -428,3 +428,46 @@ async fn an_avatar_is_uploaded_and_cached() {
     fixture.accounts.sign_out().await.unwrap();
     assert!(fixture.accounts.avatar_file(&id).is_none());
 }
+
+#[tokio::test]
+async fn signing_in_brings_the_preset_sources_and_unlocks_them() {
+    let fixture = Fixture::new().await;
+    fixture.serve_account("registered").await;
+    let row = json!({ "id": "11111111-1111-1111-1111-111111111111", "kind": "internet_archive",
+                      "name": "Internet Archive", "config": {}, "enabled": true, "sort": 2 });
+    fixture
+        .respond("GET", "/rest/v1/preset_sources", 200, json!([row]))
+        .await;
+
+    fixture
+        .accounts
+        .sign_in_password("a@example.com", "password")
+        .await
+        .unwrap();
+
+    let (name, unlocked): (String, bool) = fixture
+        .db
+        .read(|connection| {
+            Ok(connection.query_row(
+                "SELECT name, (SELECT presets_unlocked FROM source_access)
+                 FROM sources WHERE is_preset",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!((name.as_str(), unlocked), ("Internet Archive", true));
+
+    fixture.accounts.sign_out().await.unwrap();
+    let unlocked: bool = fixture
+        .db
+        .read(|connection| {
+            Ok(
+                connection.query_row("SELECT presets_unlocked FROM source_access", [], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .unwrap();
+    assert!(!unlocked);
+}
