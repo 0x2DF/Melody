@@ -39,6 +39,9 @@ export const libraryTracks = (query: TrackQuery) =>
 export const libraryAlbums = (query: AlbumQuery = {}) =>
   transport().invoke<Album[]>('library_albums', { query })
 export const libraryArtists = () => transport().invoke<Artist[]>('library_artists')
+export const libraryRecentAlbums = () => transport().invoke<Album[]>('library_recent_albums')
+/** The tracks played most recently, newest first. */
+export const historyRecent = () => transport().invoke<Track[]>('history_recent')
 export const libraryFolder = (folderId: string, path: string) =>
   transport().invoke<FolderListing>('library_folder', { folderId, path })
 export const trackGet = (id: string) => transport().invoke<Track>('track_get', { id })

@@ -231,7 +231,7 @@ The same views adapt to a phone layout:
 
 **Edge Cases:**
 - IF metadata is incomplete THEN the view SHALL show what is available without breaking the layout.
-- IF actions are triggered repeatedly in quick succession THEN each action SHALL execute once.
+- IF actions are triggered repeatedly in quick succession THEN each action SHALL execute once. Stepping controls (next, previous, seek, volume and repeat mode) act on every press.
 
 ---
 

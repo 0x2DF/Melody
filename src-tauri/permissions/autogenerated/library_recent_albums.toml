@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-library-recent-albums"
+description = "Enables the library_recent_albums command without any pre-configured scope."
+commands.allow = ["library_recent_albums"]
+
+[[permission]]
+identifier = "deny-library-recent-albums"
+description = "Denies the library_recent_albums command without any pre-configured scope."
+commands.deny = ["library_recent_albums"]

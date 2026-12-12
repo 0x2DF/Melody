@@ -24,6 +24,8 @@ pub enum CoreEvent {
     /// A playlist was created, changed or deleted, or what its entries resolve
     /// to may have changed.
     PlaylistsChanged,
+    /// A play was recorded, which the recent plays and 100 Most Played follow.
+    HistoryChanged,
 }
 
 impl CoreEvent {
@@ -40,6 +42,7 @@ impl CoreEvent {
             CoreEvent::PlayerError(_) => "player:error",
             CoreEvent::QueueChanged => "queue:changed",
             CoreEvent::PlaylistsChanged => "playlists:changed",
+            CoreEvent::HistoryChanged => "history:changed",
         }
     }
 
@@ -48,9 +51,10 @@ impl CoreEvent {
             CoreEvent::SettingsChanged(settings) => Value::Object(settings.clone()),
             CoreEvent::ScanProgress(progress) => json!(progress),
             CoreEvent::ScanFinished(summary) => json!(summary),
-            CoreEvent::LibraryChanged | CoreEvent::QueueChanged | CoreEvent::PlaylistsChanged => {
-                Value::Null
-            }
+            CoreEvent::LibraryChanged
+            | CoreEvent::QueueChanged
+            | CoreEvent::PlaylistsChanged
+            | CoreEvent::HistoryChanged => Value::Null,
             CoreEvent::PlayerState(state) => json!(state),
             CoreEvent::PlayerPosition(position) => json!(position),
             CoreEvent::TrackChanged(item) => json!(item),

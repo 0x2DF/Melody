@@ -7,8 +7,10 @@ import { ArtistView } from './views/ArtistView'
 import { PlaylistsView } from './views/PlaylistsView'
 import { PlaylistView } from './views/PlaylistView'
 import { FoldersView } from './views/FoldersView'
+import { HomeView } from './views/HomeView'
 import { ScanReportView } from './views/ScanReportView'
 import { SearchView } from './views/SearchView'
+import { SettingsView } from './views/SettingsView'
 import { SongsView } from './views/SongsView'
 import { ViewPlaceholder } from './views/ViewPlaceholder'
 
@@ -16,7 +18,7 @@ const placeholder = (title: string) => <ViewPlaceholder key={title} title={title
 
 /** The views in SDS §4.4 that are pages; the rest are overlays. */
 export const VIEWS = [
-  { path: '/', title: 'Home', element: placeholder('Home') },
+  { path: '/', title: 'Home', element: <HomeView /> },
   { path: '/search', title: 'Search', element: <SearchView /> },
   { path: '/library/songs', title: 'Songs', element: <SongsView /> },
   { path: '/library/albums', title: 'Albums', element: <AlbumsView /> },
@@ -30,7 +32,7 @@ export const VIEWS = [
   { path: '/explore', title: 'Explore', element: placeholder('Explore') },
   { path: '/radio', title: 'Radio', element: placeholder('Radio') },
   { path: '/jam', title: 'Jam', element: placeholder('Jam') },
-  { path: '/settings', title: 'Settings', element: placeholder('Settings') },
+  { path: '/settings', title: 'Settings', element: <SettingsView /> },
 ]
 
 export const routes: RouteObject[] = [

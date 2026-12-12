@@ -1,19 +1,21 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import toast from 'react-hot-toast'
 import { IoAdd } from 'react-icons/io5'
 import { plural } from '../format'
-import { toAppError } from '../ipc/errors'
 import type { PlayScope } from '../ipc/player'
 import { playlistAdd, type Playlist } from '../ipc/playlists'
+import { showError, showSuccess } from '../notify'
+import { once } from '../once'
 import { useUiStore } from '../stores/ui'
 import { usePlaylists } from '../usePlaylists'
 import { IconButton } from './IconButton'
 import { menuContent, menuItem } from './menuStyles'
 
 function add(playlist: Playlist, scope: PlayScope) {
-  playlistAdd(playlist.id, scope)
-    .then((count) => toast.success(`Added ${plural(count, 'song')} to “${playlist.name}”.`))
-    .catch((error: unknown) => toast.error(toAppError(error).message))
+  once(`add:${playlist.id}:${JSON.stringify(scope)}`, () =>
+    playlistAdd(playlist.id, scope)
+      .then((count) => showSuccess(`Added ${plural(count, 'song')} to “${playlist.name}”.`))
+      .catch(showError),
+  )
 }
 
 /** The playlists that tracks can be added to, as menu items. */

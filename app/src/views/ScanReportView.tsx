@@ -12,7 +12,7 @@ export function ScanReportView() {
         {report.data && <p>{plural(report.data.length, 'skipped file')} in the last scan</p>}
       </Header>
       {!report.data ? (
-        <ViewState error={report.error} />
+        <ViewState error={report.error} onRetry={report.refetch} />
       ) : report.data.length === 0 ? (
         <p className="text-muted px-6">Every file was read.</p>
       ) : (

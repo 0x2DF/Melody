@@ -12,9 +12,9 @@ import { useAlbums } from '../useLibrary'
 import { albumCard } from './albumCard'
 
 function ArtistTracks({ artistId }: { artistId: string }) {
-  const { total, trackAt, onRange, error } = useTrackPages({ artistId, sort: 'album' })
+  const { total, trackAt, onRange, error, retry } = useTrackPages({ artistId, sort: 'album' })
   return total === undefined ? (
-    <ViewState error={error} />
+    <ViewState error={error} onRetry={retry} />
   ) : (
     <TrackTable
       label="Songs"
@@ -51,7 +51,9 @@ export function ArtistView() {
         )}
       </Header>
       <LibraryPage>
-        {albums.data && own.length === 0 ? (
+        {!albums.data ? (
+          <ViewState error={albums.error} onRetry={albums.refetch} />
+        ) : own.length === 0 ? (
           <p className="text-muted px-6">This artist is no longer in your library.</p>
         ) : (
           <>

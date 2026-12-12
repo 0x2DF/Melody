@@ -802,3 +802,29 @@ fn most_played_orders_by_plays_then_recency_and_stops_at_a_hundred() {
     assert_eq!(detail.items.len(), 100);
     more.notices();
 }
+
+#[test]
+fn recent_plays_list_each_track_once_newest_first() {
+    let rig = rig();
+    for (id, at) in [("a", 1), ("b", 2), ("gone", 3), ("c", 4), ("a", 5)] {
+        let media = json!({ "origin": "library", "fileId": id, "trackKey": id, "mbid": null, "durationMs": DURATION });
+        rig.db
+            .write(move |c| {
+                Ok(c.execute(
+                    "INSERT INTO play_history (track_key, ref_json, played_at, ms_played)
+                     VALUES (?1, ?2, ?3, 60000)",
+                    rusqlite::params![id, media.to_string(), at],
+                )?)
+            })
+            .unwrap();
+    }
+    let ids: Vec<String> = rig
+        .player
+        .recently_played()
+        .unwrap()
+        .into_iter()
+        .map(|track| track.id)
+        .collect();
+    // "gone" is not in the library.
+    assert_eq!(ids, ["a", "c", "b"]);
+}

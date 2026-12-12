@@ -74,6 +74,8 @@ export interface MockLibrary {
   tracks: Track[]
   albums: Album[]
   artists: Artist[]
+  recentAlbums: Album[]
+  recentPlays: Track[]
   listings: Record<string, FolderListing>
   report: ScanReportEntry[]
   /** Favorites and 100 Most Played come first, as the core lists them. */
@@ -99,6 +101,8 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     tracks: [],
     albums: [],
     artists: [],
+    recentAlbums: [],
+    recentPlays: [],
     listings: {},
     report: [],
     playlists: [
@@ -172,6 +176,8 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     },
     library_albums: () => library.albums,
     library_artists: () => library.artists,
+    library_recent_albums: () => library.recentAlbums,
+    history_recent: () => library.recentPlays,
     library_folder: ({ folderId, path }) =>
       library.listings[`${folderId}/${path}`] ?? { folderId, path, folders: [], tracks: [] },
     search: ({ query }) => ({ library: matching(query) }),

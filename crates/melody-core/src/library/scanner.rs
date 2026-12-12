@@ -355,7 +355,11 @@ fn remove_file(connection: &Connection, id: &str) -> Result<()> {
 }
 
 /// Writes one batch of read files in one transaction.
-fn write_batch(db: &Database, batch: Vec<(Parsed, Change)>) -> Result<(ScanSummary, Vec<Skipped>)> {
+fn write_batch(
+    db: &Database,
+    batch: Vec<(Parsed, Change)>,
+    added_at: i64,
+) -> Result<(ScanSummary, Vec<Skipped>)> {
     db.write(move |connection| {
         let transaction = connection.transaction()?;
         let mut summary = ScanSummary::default();
@@ -412,8 +416,8 @@ fn write_batch(db: &Database, batch: Vec<(Parsed, Change)>) -> Result<(ScanSumma
             transaction
                 .prepare_cached(
                     "INSERT INTO files (id, folder_id, rel_path, canonical_path, size, mtime,
-                         cover_stamp, status, indexed_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'present', ?8)
+                         cover_stamp, status, indexed_at, added_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'present', ?8, ?9)
                      ON CONFLICT (id) DO UPDATE SET folder_id = ?2, rel_path = ?3, size = ?5,
                          mtime = ?6, cover_stamp = ?7, status = 'present', indexed_at = ?8",
                 )?
@@ -426,6 +430,7 @@ fn write_batch(db: &Database, batch: Vec<(Parsed, Change)>) -> Result<(ScanSumma
                     found.mtime,
                     found.cover_stamp(),
                     now_ms(),
+                    added_at,
                 ])?;
             write_track(&transaction, &file_id, parsed, tags)?;
         }
@@ -636,6 +641,8 @@ fn chunks<T>(items: Vec<T>) -> impl Iterator<Item = Vec<T>> {
 /// Counts what has been written and announces it.
 struct Writer<'a> {
     context: &'a Context<'a>,
+    /// Shared by everything one scan adds, so it dates a whole arrival.
+    started_at: i64,
     total: u32,
     processed: u32,
     summary: ScanSummary,
@@ -645,7 +652,7 @@ struct Writer<'a> {
 impl Writer<'_> {
     fn commit(&mut self, batch: Vec<(Parsed, Change)>) -> Result<()> {
         self.processed += batch.len() as u32;
-        let (written, skipped) = write_batch(self.context.db, batch)?;
+        let (written, skipped) = write_batch(self.context.db, batch, self.started_at)?;
         self.summary.added += written.added;
         self.summary.updated += written.updated;
         self.summary.moved += written.moved;
@@ -739,6 +746,7 @@ pub(crate) fn scan(context: &Context) -> Result<ScanSummary> {
     let cache = ArtworkCache::new(artwork_dir);
     let mut writer = Writer {
         context,
+        started_at: now_ms(),
         total: (changes.new.len() + changes.changed.len()) as u32,
         processed: 0,
         summary: ScanSummary::default(),

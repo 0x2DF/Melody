@@ -11,6 +11,8 @@ const COMMANDS: &[&str] = &[
     "library_tracks",
     "library_albums",
     "library_artists",
+    "library_recent_albums",
+    "history_recent",
     "library_folder",
     "track_get",
     "search",

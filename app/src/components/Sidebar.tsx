@@ -5,6 +5,7 @@ import { useSetSetting, useSettings } from '../useSettings'
 import { Box } from './Box'
 import { cn } from './cn'
 import { Library } from './Library'
+import { OfflineIndicator } from './OfflineIndicator'
 import { ScanProgress } from './ScanProgress'
 import { SidebarItem } from './SidebarItem'
 
@@ -27,24 +28,27 @@ export function Sidebar() {
         <Library collapsed={collapsed} />
       </Box>
       <ScanProgress compact={collapsed} />
-      <Box className={cn('flex items-center gap-2 p-2', collapsed && 'flex-col')}>
-        <div className="flex-1">
-          <SidebarItem
-            icon={IoSettingsSharp}
-            label="Settings"
-            route="/settings"
-            collapsed={collapsed}
-          />
+      <Box className="p-2">
+        <OfflineIndicator compact={collapsed} />
+        <div className={cn('flex items-center gap-2', collapsed && 'flex-col')}>
+          <div className="flex-1">
+            <SidebarItem
+              icon={IoSettingsSharp}
+              label="Settings"
+              route="/settings"
+              collapsed={collapsed}
+            />
+          </div>
+          <button
+            type="button"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={() => setCollapsed.mutate(!collapsed)}
+            className="text-muted hover:text-fg rounded-md p-2"
+          >
+            <ToggleIcon size={24} aria-hidden />
+          </button>
         </div>
-        <button
-          type="button"
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={() => setCollapsed.mutate(!collapsed)}
-          className="text-muted hover:text-fg rounded-md p-2"
-        >
-          <ToggleIcon size={24} aria-hidden />
-        </button>
       </Box>
     </aside>
   )

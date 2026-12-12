@@ -1,89 +1,15 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
-import { Button } from '../components/Button'
 import { FolderNode, type Directory } from '../components/FolderTree'
 import { Header } from '../components/Header'
 import { Input } from '../components/Input'
 import { LibraryPage } from '../components/LibraryPage'
-import { Modal } from '../components/Modal'
+import { ScanFolders } from '../components/ScanFolders'
 import { ScopeActions } from '../components/ScopeActions'
 import { TrackTable } from '../components/TrackTable'
 import { ViewState } from '../components/ViewState'
-import { fold, plural } from '../format'
-import type { ScanFolder, Track, TrackSort } from '../ipc/library'
-import {
-  useAddFolder,
-  useFolderListing,
-  useFolders,
-  useRemoveFolder,
-  useRescan,
-} from '../useLibrary'
-
-/** Adding, removing and rescanning scan folders. */
-function ScanFolders({ folders }: { folders: ScanFolder[] }) {
-  const addFolder = useAddFolder()
-  const removeFolder = useRemoveFolder()
-  const rescan = useRescan()
-  const [removing, setRemoving] = useState<ScanFolder | null>(null)
-
-  return (
-    <section aria-label="Scan folders" className="px-6 pb-6">
-      <div className="mb-3 flex items-center gap-3">
-        <h2 className="flex-1 text-xl font-bold">Scan folders</h2>
-        <Link to="/library/folders/report" className="text-muted hover:text-fg text-sm">
-          Scan report
-        </Link>
-        <Button variant="ghost" onClick={() => rescan.mutate()}>
-          Rescan
-        </Button>
-        <Button onClick={() => addFolder.mutate()} disabled={addFolder.isPending}>
-          Add folder
-        </Button>
-      </div>
-      <ul className="flex flex-col gap-1">
-        {folders.map((folder) => (
-          <li key={folder.id} className="bg-elevated flex items-center gap-4 rounded-md px-4 py-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm" title={folder.path}>
-                {folder.path}
-              </p>
-              <p className="text-muted text-xs">
-                {folder.reachable ? plural(folder.trackCount, 'track') : 'Cannot be reached'}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              aria-label={`Remove ${folder.displayName}`}
-              onClick={() => setRemoving(folder)}
-            >
-              Remove
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Modal
-        open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
-        title="Remove folder?"
-        description={`Tracks from ${removing?.path ?? ''} will leave your library. The files stay on disk.`}
-      >
-        <div className="flex justify-end gap-3">
-          <Button variant="ghost" onClick={() => setRemoving(null)}>
-            Cancel
-          </Button>
-          <Button
-            onClick={() => {
-              if (removing) removeFolder.mutate(removing.id)
-              setRemoving(null)
-            }}
-          >
-            Remove folder
-          </Button>
-        </div>
-      </Modal>
-    </section>
-  )
-}
+import { fold } from '../format'
+import type { Track, TrackSort } from '../ipc/library'
+import { useFolderListing, useFolders } from '../useLibrary'
 
 const byAlbum = (a: Track, b: Track) =>
   (a.album ?? '').localeCompare(b.album ?? '') ||
@@ -104,7 +30,7 @@ function DirectoryTracks({ directory }: { directory: Directory }) {
     sort: 'album',
     descending: false,
   })
-  if (!listing.data) return <ViewState error={listing.error} />
+  if (!listing.data) return <ViewState error={listing.error} onRetry={listing.refetch} />
   // Takes in the subfolders too.
   const shuffle = (
     <ScopeActions
@@ -157,7 +83,7 @@ function DirectoryTracks({ directory }: { directory: Directory }) {
 function Folders() {
   const folders = useFolders()
   const [selected, setSelected] = useState<Directory | null>(null)
-  if (!folders.data) return <ViewState error={folders.error} />
+  if (!folders.data) return <ViewState error={folders.error} onRetry={folders.refetch} />
   // The selected folder may have been removed since.
   const directory = folders.data.some((folder) => folder.id === selected?.folderId)
     ? selected
@@ -165,7 +91,9 @@ function Folders() {
 
   return (
     <>
-      <ScanFolders folders={folders.data} />
+      <div className="px-6 pb-6">
+        <ScanFolders folders={folders.data} />
+      </div>
       <div className="flex items-start gap-2">
         <ul aria-label="Directories" className="w-64 shrink-0 pl-4">
           {folders.data.map((folder) => (

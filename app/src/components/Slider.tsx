@@ -37,7 +37,7 @@ export function Slider({
       onValueChange={([next]) => onChange(next)}
       onValueCommit={([next]) => onCommit?.(next)}
     >
-      <RadixSlider.Track className="bg-elevated relative h-1 grow rounded-full">
+      <RadixSlider.Track className="bg-control relative h-1 grow rounded-full">
         <RadixSlider.Range className="bg-accent absolute h-full rounded-full" />
       </RadixSlider.Track>
       <RadixSlider.Thumb

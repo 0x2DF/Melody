@@ -15,6 +15,7 @@ use crate::model::{
 const MAX_PAGE: u32 = 1_000;
 const SEARCH_LIMIT: usize = 100;
 const MAX_TERMS: usize = 16;
+const RECENT_ALBUMS: usize = 12;
 
 pub(crate) const TRACK_COLUMNS: &str = "t.id, t.origin, t.title, t.artist, t.album, t.album_artist,
     t.album_id, t.artist_id, t.track_no, t.disc_no, t.year, t.genres_json, t.duration_ms,
@@ -180,20 +181,40 @@ pub(crate) fn albums(connection: &Connection, query: &AlbumQuery) -> Result<Vec<
          ) g LEFT JOIN artwork a ON a.id = g.art
          ORDER BY g.sort_name, g.album_id",
     )?;
-    let rows = statement.query_map(params![query.album_id, query.artist_id], |row| {
-        Ok(Album {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            artist: row.get(2)?,
-            artist_id: row.get(3)?,
-            year: row.get(4)?,
-            track_count: row.get(5)?,
-            duration_ms: row.get(6)?,
-            artwork_id: row.get(7)?,
-            color: row.get(9)?,
-        })
-    })?;
+    let rows = statement.query_map(params![query.album_id, query.artist_id], album)?;
     collect(rows)
+}
+
+fn album(row: &Row) -> rusqlite::Result<Album> {
+    Ok(Album {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        artist: row.get(2)?,
+        artist_id: row.get(3)?,
+        year: row.get(4)?,
+        track_count: row.get(5)?,
+        duration_ms: row.get(6)?,
+        artwork_id: row.get(7)?,
+        color: row.get("dominant_color")?,
+    })
+}
+
+/// The albums that gained a track most recently. One scan dates everything it
+/// adds alike, so the newest file then comes first.
+pub(crate) fn recent_albums(connection: &Connection) -> Result<Vec<Album>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT g.*, a.dominant_color FROM (
+             SELECT t.album_id, min(t.album), min(t.listed_artist), t.artist_id, min(t.year),
+                    count(*), coalesce(sum(t.duration_ms), 0), max(t.artwork_id) AS art,
+                    min(t.album_fold) AS sort_name, max(f.added_at) AS added,
+                    max(f.mtime) AS written
+             FROM tracks t JOIN files f ON f.id = t.file_id
+             GROUP BY t.album_id
+             ORDER BY added DESC, written DESC, sort_name LIMIT {RECENT_ALBUMS}
+         ) g LEFT JOIN artwork a ON a.id = g.art
+         ORDER BY g.added DESC, g.written DESC, g.sort_name"
+    ))?;
+    collect(statement.query_map([], album)?)
 }
 
 /// Album artists, falling back to the track artist.

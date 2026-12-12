@@ -207,6 +207,10 @@ impl Library {
             .read(|connection| queries::albums(connection, query))
     }
 
+    pub fn recent_albums(&self) -> Result<Vec<Album>> {
+        self.inner.db.read(queries::recent_albums)
+    }
+
     pub fn artists(&self) -> Result<Vec<Artist>> {
         self.inner.db.read(queries::artists)
     }

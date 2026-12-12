@@ -59,7 +59,12 @@ export function LyricsPane({ trackId }: { trackId: string }) {
   } else if (data.kind === 'synced') {
     body = <SyncedLyrics lines={data.lines} />
   } else if (data.kind === 'static') {
-    body = <p className="mt-2 max-h-72 overflow-y-auto text-sm whitespace-pre-wrap">{data.text}</p>
+    body = (
+      // Focusable, so the keyboard can scroll it.
+      <p tabIndex={0} className="mt-2 max-h-72 overflow-y-auto text-sm whitespace-pre-wrap">
+        {data.text}
+      </p>
+    )
   } else {
     body = <p className="text-muted text-sm">Lyrics not available</p>
   }

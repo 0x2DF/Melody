@@ -24,7 +24,16 @@ export function NowPlaying({ player, current }: { player: PlayerState; current: 
   const action = 'text-muted hover:text-fg rounded-full px-3 py-2 text-sm font-bold'
 
   useEffect(() => {
+    const opener = document.activeElement
     back.current?.focus()
+    return () => {
+      // Back to where the listener was, unless they have moved on.
+      if (document.activeElement === document.body && opener instanceof HTMLElement) {
+        opener.focus()
+      }
+    }
+  }, [])
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) setDetailsOpen(false)
     }
