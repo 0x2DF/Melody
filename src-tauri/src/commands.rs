@@ -2,17 +2,20 @@
 //! listed in `build.rs` and the capability file.
 
 use melody_core::accounts::{Accounts, MAX_AVATAR_FILE};
+use melody_core::cache::{self, Cache};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, AuthState, FolderListing, Lyrics, PlayScope, PlayerState, Playlist,
-    PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder,
-    ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Track, TrackPage, TrackQuery,
+    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, Feature, FolderListing, Lyrics,
+    ManifestSummary, NewSource, PlayScope, PlayerState, Playlist, PlaylistDetail, PlaylistExport,
+    PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder, ScanReportEntry, SearchResults,
+    SearchScope, SignUpOutcome, Source, SourceChange, Track, TrackPage, TrackQuery,
 };
 use melody_core::platform::{FileFilter, Platform};
 use melody_core::player::Player;
 use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
+use melody_core::sources::{ManifestGenerator, ManifestRequest, Sources};
 use melody_core::{AppError, Result};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, State};
@@ -46,15 +49,33 @@ pub async fn settings_get(settings: State<'_, Settings>) -> Result<Map<String, V
 #[tauri::command]
 pub async fn settings_set(
     settings: State<'_, Settings>,
+    cache: State<'_, Cache>,
     key: String,
     value: Value,
 ) -> Result<Map<String, Value>> {
-    settings.set(&key, value)
+    // A folder is chosen in the system picker (`cache_set_location`), never
+    // named by the UI.
+    if key == cache::LOCATION {
+        return Err(AppError::new(
+            "SETTING_INVALID",
+            "Choose that folder in the picker.",
+        ));
+    }
+    let values = settings.set(&key, value)?;
+    if key.starts_with("cache.") {
+        with_cache(cache, Cache::apply_settings).await?;
+    }
+    Ok(values)
 }
 
 #[tauri::command]
-pub async fn settings_reset(settings: State<'_, Settings>) -> Result<Map<String, Value>> {
-    settings.reset()
+pub async fn settings_reset(
+    settings: State<'_, Settings>,
+    cache: State<'_, Cache>,
+) -> Result<Map<String, Value>> {
+    let values = settings.reset()?;
+    with_cache(cache, Cache::apply_settings).await?;
+    Ok(values)
 }
 
 #[tauri::command]
@@ -510,4 +531,143 @@ pub async fn account_set_avatar(
 #[tauri::command]
 pub async fn account_delete(accounts: State<'_, Accounts>) -> Result<()> {
     accounts.delete_account().await
+}
+
+#[tauri::command]
+pub async fn sources_list(sources: State<'_, Sources>) -> Result<Vec<Source>> {
+    let sources = sources.inner().clone();
+    blocking(move || sources.list()).await
+}
+
+/// Reads a source's catalog without holding up the command. A failure shows in
+/// the source's status.
+fn refresh_later(sources: &Sources, id: String) {
+    let sources = sources.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = sources.refresh(&id, true).await {
+            tracing::warn!(code = %error.code, "a source could not be read");
+        }
+    });
+}
+
+#[tauri::command]
+pub async fn source_add(sources: State<'_, Sources>, source: NewSource) -> Result<Source> {
+    let added = sources.add(source).await?;
+    refresh_later(&sources, added.id.clone());
+    Ok(added)
+}
+
+#[tauri::command]
+pub async fn source_update(
+    sources: State<'_, Sources>,
+    id: String,
+    change: SourceChange,
+) -> Result<Source> {
+    let updated = sources.update(&id, change).await?;
+    refresh_later(&sources, id);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub async fn source_remove(
+    sources: State<'_, Sources>,
+    cache: State<'_, Cache>,
+    id: String,
+) -> Result<()> {
+    let (sources, cache) = (sources.inner().clone(), cache.inner().clone());
+    blocking(move || {
+        sources.remove(&id)?;
+        cache.forget_source(&id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn source_refresh(sources: State<'_, Sources>, id: String) -> Result<()> {
+    sources.refresh(&id, true).await
+}
+
+/// Writes a manifest for a folder of the library into a folder chosen in the
+/// system picker. `None` when the user cancels.
+#[tauri::command]
+pub async fn manifest_generate(
+    platform: State<'_, Platform>,
+    accounts: State<'_, Accounts>,
+    generator: State<'_, ManifestGenerator>,
+    folder_id: String,
+    path: String,
+    base_url: Option<String>,
+    artwork: bool,
+) -> Result<Option<ManifestSummary>> {
+    if !accounts.can_use(Feature::ManifestGeneration)? {
+        return Err(AppError::new("GATE_DENIED", "Sign in to make manifests."));
+    }
+    let Some(out_dir) = platform.folder_picker.pick_folder().await? else {
+        return Ok(None);
+    };
+    let generator = generator.inner().clone();
+    let request = ManifestRequest {
+        folder_id,
+        path,
+        out_dir,
+        base_url,
+        artwork,
+    };
+    blocking(move || generator.generate(&request).map(Some)).await
+}
+
+async fn with_cache<T: Send + 'static>(
+    cache: State<'_, Cache>,
+    job: impl FnOnce(&Cache) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let cache = cache.inner().clone();
+    blocking(move || job(&cache)).await
+}
+
+#[tauri::command]
+pub async fn cache_status(cache: State<'_, Cache>) -> Result<CacheStatus> {
+    with_cache(cache, Cache::status).await
+}
+
+#[tauri::command]
+pub async fn cache_pin(cache: State<'_, Cache>, refs: Vec<CacheRef>) -> Result<()> {
+    with_cache(cache, move |cache| cache.pin(&refs)).await
+}
+
+#[tauri::command]
+pub async fn cache_unpin(cache: State<'_, Cache>, refs: Vec<CacheRef>) -> Result<()> {
+    with_cache(cache, move |cache| cache.unpin(&refs)).await
+}
+
+#[tauri::command]
+pub async fn cache_clear(cache: State<'_, Cache>) -> Result<()> {
+    with_cache(cache, Cache::clear).await
+}
+
+/// Moves the cache to a folder chosen in the system picker, or back to the
+/// default one. Nothing changes when the user cancels.
+#[tauri::command]
+pub async fn cache_set_location(
+    platform: State<'_, Platform>,
+    settings: State<'_, Settings>,
+    cache: State<'_, Cache>,
+    reset: bool,
+) -> Result<CacheStatus> {
+    let location = if reset {
+        Some(String::new())
+    } else {
+        platform
+            .folder_picker
+            .pick_folder()
+            .await?
+            .map(|folder| folder.0)
+    };
+    if let Some(location) = location {
+        settings.set(cache::LOCATION, Value::String(location))?;
+    }
+    with_cache(cache, |cache| {
+        cache.apply_settings()?;
+        cache.status()
+    })
+    .await
 }

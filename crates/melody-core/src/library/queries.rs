@@ -19,7 +19,18 @@ const RECENT_ALBUMS: usize = 12;
 
 pub(crate) const TRACK_COLUMNS: &str = "t.id, t.origin, t.title, t.artist, t.album, t.album_artist,
     t.album_id, t.artist_id, t.track_no, t.disc_no, t.year, t.genres_json, t.duration_ms,
-    t.mbid, t.track_key, t.artwork_id, f.status";
+    t.mbid, t.track_key, t.artwork_id, t.source_id, t.item_id,
+    CASE
+        WHEN t.source_id IS NULL THEN
+            CASE WHEN f.status = 'present' THEN 'available' ELSE 'unavailable' END
+        WHEN NOT (SELECT unlocked FROM source_access) THEN 'locked'
+        WHEN EXISTS (SELECT 1 FROM offline_cache c WHERE c.ref_key = t.id AND c.complete)
+            THEN 'cached'
+        WHEN EXISTS (SELECT 1 FROM sources x WHERE x.id = t.source_id AND x.status = 'online')
+            AND NOT EXISTS (SELECT 1 FROM source_tracks m WHERE m.track_id = t.id AND m.missing)
+            THEN 'available'
+        ELSE 'unavailable'
+    END";
 
 /// Selects the tracks whose `pk` is chosen by `ids`. Choosing them first, from
 /// indexes alone, means only the rows returned are ever joined.
@@ -27,7 +38,7 @@ fn select_chosen(ids: &str, order: &str) -> String {
     format!(
         "SELECT {TRACK_COLUMNS} FROM ({ids}) chosen
              CROSS JOIN tracks t ON t.pk = chosen.pk
-             CROSS JOIN files f ON f.id = t.file_id
+             LEFT JOIN files f ON f.id = t.file_id
          ORDER BY {order}"
     )
 }
@@ -39,14 +50,17 @@ pub(crate) fn track(row: &Row) -> rusqlite::Result<Track> {
         _ => Origin::Library,
     };
     let genres: String = row.get(11)?;
-    let availability = if row.get::<_, String>(16)? == "present" {
-        Availability::Available
-    } else {
-        Availability::Unavailable
+    let availability = match row.get::<_, String>(18)?.as_str() {
+        "available" => Availability::Available,
+        "cached" => Availability::Cached,
+        "locked" => Availability::Locked,
+        _ => Availability::Unavailable,
     };
     Ok(Track {
         id: row.get(0)?,
         origin,
+        source_id: row.get(16)?,
+        item_id: row.get(17)?,
         title: row.get(2)?,
         artist: row.get(3)?,
         album: row.get(4)?,
@@ -87,9 +101,23 @@ pub(crate) fn match_expression(query: &str) -> Option<String> {
     (!words.is_empty()).then(|| format!("{}*", words.join(" ")))
 }
 
+/// Whether there are source tracks that must be left out of the library, which
+/// there are while the tier does not allow catalog sources.
+pub(crate) fn sources_hidden(connection: &Connection) -> Result<bool> {
+    Ok(connection.query_row(
+        "SELECT NOT (SELECT unlocked FROM source_access)
+             AND EXISTS (SELECT 1 FROM tracks WHERE source_id IS NOT NULL)",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
 /// The `WHERE` clause with its parameters, and the `ORDER BY` of a track list.
-fn clauses(query: &TrackQuery) -> (String, Vec<String>, String) {
+fn clauses(query: &TrackQuery, hidden: bool) -> (String, Vec<String>, String) {
     let mut conditions = Vec::new();
+    if hidden {
+        conditions.push("t.source_id IS NULL".to_owned());
+    }
     let mut values = Vec::new();
     for (column, value) in [
         ("t.album_id", &query.album_id),
@@ -130,7 +158,7 @@ fn clauses(query: &TrackQuery) -> (String, Vec<String>, String) {
 
 /// The ids of every track a list holds, in its order, ignoring paging.
 pub(crate) fn track_ids(connection: &Connection, query: &TrackQuery) -> Result<Vec<String>> {
-    let (filter, values, order) = clauses(query);
+    let (filter, values, order) = clauses(query, sources_hidden(connection)?);
     let mut statement = connection.prepare(&format!(
         "SELECT t.id FROM tracks t{filter} ORDER BY {order}"
     ))?;
@@ -138,7 +166,7 @@ pub(crate) fn track_ids(connection: &Connection, query: &TrackQuery) -> Result<V
 }
 
 pub(crate) fn tracks(connection: &Connection, query: &TrackQuery) -> Result<TrackPage> {
-    let (filter, values, order) = clauses(query);
+    let (filter, values, order) = clauses(query, sources_hidden(connection)?);
     let total = connection.query_row(
         &format!("SELECT count(*) FROM tracks t{filter}"),
         params_from_iter(&values),
@@ -177,11 +205,13 @@ pub(crate) fn albums(connection: &Connection, query: &AlbumQuery) -> Result<Vec<
                     min(album_fold) AS sort_name
              FROM tracks
              WHERE (?1 IS NULL OR album_id = ?1) AND (?2 IS NULL OR artist_id = ?2)
+                 AND (NOT ?3 OR source_id IS NULL)
              GROUP BY album_id
          ) g LEFT JOIN artwork a ON a.id = g.art
          ORDER BY g.sort_name, g.album_id",
     )?;
-    let rows = statement.query_map(params![query.album_id, query.artist_id], album)?;
+    let hidden = sources_hidden(connection)?;
+    let rows = statement.query_map(params![query.album_id, query.artist_id, hidden], album)?;
     collect(rows)
 }
 
@@ -223,10 +253,10 @@ pub(crate) fn artists(connection: &Connection) -> Result<Vec<Artist>> {
         "SELECT g.*, a.dominant_color FROM (
              SELECT artist_id, min(listed_artist), count(DISTINCT album_id), count(*),
                     max(artwork_id) AS art
-             FROM tracks GROUP BY artist_id
+             FROM tracks WHERE (NOT ?1 OR source_id IS NULL) GROUP BY artist_id
          ) g LEFT JOIN artwork a ON a.id = g.art",
     )?;
-    let rows = statement.query_map([], |row| {
+    let rows = statement.query_map([sources_hidden(connection)?], |row| {
         Ok(Artist {
             id: row.get(0)?,
             name: row.get(1)?,
@@ -332,20 +362,32 @@ pub(crate) fn search(connection: &Connection, query: &str) -> Result<Vec<Track>>
     let Some(expression) = match_expression(query) else {
         return Ok(Vec::new());
     };
+    let hidden = sources_hidden(connection)?;
+    let visible = |column: &str| {
+        if hidden {
+            format!(" AND {column} NOT IN (SELECT pk FROM tracks WHERE source_id IS NOT NULL)")
+        } else {
+            String::new()
+        }
+    };
     // `+pk` stops SQLite walking every match to find the few exact ones.
-    let exact = "SELECT pk FROM (SELECT pk FROM tracks WHERE artist_fold = ?1
+    let exact = format!(
+        "SELECT pk FROM (SELECT pk FROM tracks WHERE artist_fold = ?1
              UNION SELECT pk FROM tracks WHERE album_fold = ?1)
-         WHERE +pk IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?2)";
+         WHERE +pk IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?2){}",
+        visible("+pk")
+    );
     let mut statement = connection.prepare_cached(&format!(
         "{} LIMIT {SEARCH_LIMIT}",
-        select_chosen(exact, "t.artist_fold, t.album_fold, t.disc_no, t.track_no")
+        select_chosen(&exact, "t.artist_fold, t.album_fold, t.disc_no, t.track_no")
     ))?;
     let mut results = collect(statement.query_map(params![fold(query), expression], track)?)?;
     let mut seen: HashSet<String> = results.iter().map(|track| track.id.clone()).collect();
 
     let ranked = format!(
         "SELECT rowid AS pk, bm25(tracks_fts, 10.0, 5.0, 3.0, 3.0, 1.0, 1.0) AS score
-         FROM tracks_fts WHERE tracks_fts MATCH ?1 ORDER BY score LIMIT {SEARCH_LIMIT}"
+         FROM tracks_fts WHERE tracks_fts MATCH ?1{} ORDER BY score LIMIT {SEARCH_LIMIT}",
+        visible("+rowid")
     );
     let mut statement = connection.prepare_cached(&select_chosen(&ranked, "chosen.score"))?;
     for found in statement.query_map([&expression], track)? {

@@ -1,5 +1,6 @@
 import type { AppError } from './generated/AppError'
 import type { AuthState } from './generated/AuthState'
+import type { ManifestProgress } from './generated/ManifestProgress'
 import type { PlayerPosition } from './generated/PlayerPosition'
 import type { PlayerState } from './generated/PlayerState'
 import type { ScanProgress } from './generated/ScanProgress'
@@ -21,6 +22,10 @@ export interface CoreEvents {
   'history:changed': null
   'auth:changed': AuthState
   'auth:error': AppError
+  'sources:status': null
+  'cache:changed': null
+  'cache:error': AppError
+  'manifest:progress': ManifestProgress
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(

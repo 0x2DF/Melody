@@ -1,8 +1,10 @@
 import type { AuthState, UserSession } from './auth'
+import type { CacheRef, CacheStatus } from './cache'
 import type { Album, Artist, FolderListing, ScanFolder, ScanReportEntry, Track } from './library'
 import type { PlayerState, QueueState } from './player'
 import type { Lyrics, Playlist, PlaylistItem } from './playlists'
 import type { Settings } from './settings'
+import type { NewSource, Source, SourceChange } from './sources'
 import type { Transport } from './transport'
 
 export const defaultSettings: Settings = {
@@ -11,6 +13,9 @@ export const defaultSettings: Settings = {
   'playback.replayGain': false,
   'recommendations.enabled': true,
   'ui.sidebarCollapsed': false,
+  'cache.location': '',
+  'cache.limitBytes': 5 * 1024 ** 3,
+  'cache.whileStreaming': true,
 }
 
 export const mockTrack = (id: string, overrides: Partial<Track> = {}): Track => ({
@@ -34,6 +39,18 @@ export const mockFolder = (id: string, overrides: Partial<ScanFolder> = {}): Sca
   displayName: id,
   reachable: true,
   lastScanAt: 1,
+  trackCount: 1,
+  ...overrides,
+})
+
+export const mockSource = (id: string, overrides: Partial<Source> = {}): Source => ({
+  id,
+  kind: 'manifest',
+  name: `Source ${id}`,
+  url: `https://example.test/${id}.json`,
+  isPreset: false,
+  enabled: true,
+  status: 'online',
   trackCount: 1,
   ...overrides,
 })
@@ -120,6 +137,8 @@ export interface MockLibrary {
   imported: { playlist: Playlist; imported: number; unavailable: number } | null
   /** What the folder picker returns next; `null` is a cancelled dialog. */
   picked: ScanFolder | null
+  sources: Source[]
+  pinned: CacheRef[]
 }
 
 /** An in-memory core for UI tests. */
@@ -146,6 +165,8 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     lyrics: {},
     imported: null,
     picked: null,
+    sources: [],
+    pinned: [],
     ...initial,
   }
   const listeners = new Map<string, Set<(payload: never) => void>>()
@@ -188,6 +209,20 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     scope.kind === 'tracks'
       ? (scope.ids as string[]).flatMap((id) => library.tracks.filter((track) => track.id === id))
       : library.tracks
+
+  const cache = (): CacheStatus => ({
+    location: settings['cache.location'] || 'C:\\Melody\\cache',
+    limitBytes: settings['cache.limitBytes'],
+    usedBytes: 0,
+    cacheWhileStreaming: settings['cache.whileStreaming'],
+    pinned: library.pinned,
+    overLimit: 0,
+  })
+  const same = (a: CacheRef, b: CacheRef) => a.kind === b.kind && a.id === b.id
+  const pin = (pinned: CacheRef[]) => {
+    library.pinned = pinned
+    emit('cache:changed', null)
+  }
 
   const handlers: Record<string, (args: Record<string, never>) => unknown> = {
     settings_get: () => settings,
@@ -285,6 +320,30 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
       emit('playlists:changed', null)
       return created
     },
+    sources_list: () => library.sources.map((source) => ({ ...source })),
+    source_add: ({ source }) => {
+      const { kind, name, url } = source as NewSource
+      const added = mockSource(`s${nextId++}`, { kind, url, name: name ?? url, trackCount: 0 })
+      library.sources = [...library.sources, added]
+      return added
+    },
+    source_update: ({ id, change }) => {
+      const found = library.sources.find((source) => source.id === id)!
+      const { name, url } = change as SourceChange
+      Object.assign(found, { name: name ?? found.name, url: url ?? found.url })
+      return { ...found }
+    },
+    source_remove: ({ id }) => {
+      library.sources = library.sources.filter((source) => source.id !== id)
+    },
+    source_refresh: () => undefined,
+    manifest_generate: () => ({ tracks: 2, parts: 1 }),
+    cache_status: cache,
+    cache_pin: ({ refs }) => pin([...library.pinned, ...(refs as CacheRef[])]),
+    cache_unpin: ({ refs }) =>
+      pin(library.pinned.filter((kept) => !(refs as CacheRef[]).some((ref) => same(ref, kept)))),
+    cache_clear: () => pin([]),
+    cache_set_location: () => cache(),
     lyrics_get: ({ trackId }) => library.lyrics[trackId] ?? { kind: 'none' },
     auth_state: () => library.auth,
     auth_sign_up: () => 'confirmEmail',

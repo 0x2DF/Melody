@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router'
 import { Artwork } from '../components/Artwork'
 import { Header } from '../components/Header'
 import { LibraryPage } from '../components/LibraryPage'
+import { useOfflineActions } from '../components/offline'
 import { ScopeActions } from '../components/ScopeActions'
 import { TrackTable } from '../components/TrackTable'
 import { ViewState } from '../components/ViewState'
@@ -21,6 +22,21 @@ function AlbumTracks({ albumId }: { albumId: string }) {
       scope={{ kind: 'library', query: { albumId, sort: 'album' } }}
       onRange={onRange}
       variant="album"
+    />
+  )
+}
+
+function AlbumActions({ id }: { id: string }) {
+  const offline = useOfflineActions()
+  const { total = 0, trackAt } = useTrackPages({ albumId: id, sort: 'album' })
+  const remote = Array.from({ length: total }, (_, index) => trackAt(index)).some(
+    (track) => track && track.origin !== 'library',
+  )
+  return (
+    <ScopeActions
+      scope={{ kind: 'album', id }}
+      play
+      extraActions={offline({ kind: 'album', id }, remote)}
     />
   )
 }
@@ -55,7 +71,7 @@ export function AlbumView() {
         ) : (
           <>
             <div className="px-6 pb-2">
-              <ScopeActions scope={{ kind: 'album', id }} play />
+              <AlbumActions key={id} id={id} />
             </div>
             <AlbumTracks key={id} albumId={id} />
           </>

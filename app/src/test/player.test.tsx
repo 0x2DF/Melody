@@ -51,7 +51,8 @@ function renderAt(path: string, library: Partial<MockLibrary> = playing) {
 const sent = (core: ReturnType<typeof createMockTransport>) =>
   core.calls
     .filter(
-      ({ command }) => !/(_get$|_list$|_state$|^library_|^history_|^scan_|^search$)/.test(command),
+      ({ command }) =>
+        !/(_get$|_list$|_state$|_status$|^library_|^history_|^scan_|^search$)/.test(command),
     )
     .map(({ command, args }) => (args ? [command, args] : [command]))
 

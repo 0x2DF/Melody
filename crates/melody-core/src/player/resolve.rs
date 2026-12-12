@@ -11,12 +11,25 @@ use crate::library::queries::{self, TRACK_COLUMNS};
 use crate::model::{Availability, PlayScope, Track, TrackQuery, TrackSort};
 use crate::platform::FolderRef;
 
-/// A track in the library and where its audio is.
+/// Where a track's audio is.
+#[derive(Debug, Clone)]
+pub(crate) enum Location {
+    File {
+        folder: FolderRef,
+        rel_path: String,
+    },
+    Source {
+        source_id: String,
+        stream_url: String,
+        extension: Option<String>,
+    },
+}
+
+/// An indexed track and where its audio is.
 #[derive(Debug, Clone)]
 pub(crate) struct Found {
     pub track: Track,
-    pub folder: FolderRef,
-    pub rel_path: String,
+    pub location: Location,
     pub replaygain_json: Option<String>,
 }
 
@@ -105,22 +118,35 @@ pub(crate) fn by_ids<'a>(
 ) -> Result<HashMap<String, Found>> {
     let ids: Vec<&str> = ids.into_iter().collect();
     let mut statement = connection.prepare(&format!(
-        "SELECT {TRACK_COLUMNS}, s.folder_ref, f.rel_path, t.replaygain_json
+        "SELECT {TRACK_COLUMNS}, s.folder_ref, f.rel_path, st.source_id, st.stream_url,
+             st.extension, t.replaygain_json
          FROM (SELECT DISTINCT value FROM json_each(?1)) wanted
              CROSS JOIN tracks t ON t.id = wanted.value
-             CROSS JOIN files f ON f.id = t.file_id
-             CROSS JOIN scan_folders s ON s.id = f.folder_id"
+             LEFT JOIN files f ON f.id = t.file_id
+             LEFT JOIN scan_folders s ON s.id = f.folder_id
+             LEFT JOIN source_tracks st ON st.track_id = t.id
+         WHERE s.id IS NOT NULL OR st.track_id IS NOT NULL"
     ))?;
     let found = statement.query_map([serde_json::json!(ids).to_string()], |row| {
         let track = queries::track(row)?;
-        let after = row.as_ref().column_count() - 3;
+        let after = row.as_ref().column_count() - 6;
+        let location = match row.get::<_, Option<String>>(after)? {
+            Some(folder) => Location::File {
+                folder: FolderRef(folder),
+                rel_path: row.get(after + 1)?,
+            },
+            None => Location::Source {
+                source_id: row.get(after + 2)?,
+                stream_url: row.get(after + 3)?,
+                extension: row.get(after + 4)?,
+            },
+        };
         Ok((
             track.id.clone(),
             Found {
                 track,
-                folder: FolderRef(row.get(after)?),
-                rel_path: row.get(after + 1)?,
-                replaygain_json: row.get(after + 2)?,
+                location,
+                replaygain_json: row.get(after + 5)?,
             },
         ))
     })?;
@@ -130,12 +156,16 @@ pub(crate) fn by_ids<'a>(
 /// Another copy of a file that is gone: the same recording, then the same
 /// artist and title with about the same length.
 fn another(connection: &Connection, media: &MediaRef) -> Result<Option<Found>> {
+    // Only a local file can stand in for another.
     let MediaRef::Library {
         track_key,
         mbid,
         duration_ms,
         ..
-    } = media;
+    } = media
+    else {
+        return Ok(None);
+    };
     let candidates = |column: &str, value: &str| -> Result<Vec<(String, Option<u64>)>> {
         let mut statement = connection.prepare(&format!(
             "SELECT t.id, t.duration_ms FROM tracks t JOIN files f ON f.id = t.file_id
@@ -165,17 +195,11 @@ pub(crate) fn resolve_refs(
     connection: &Connection,
     refs: &[&MediaRef],
 ) -> Result<Vec<Option<Found>>> {
-    let ids: Vec<&str> = refs
-        .iter()
-        .map(|media| {
-            let MediaRef::Library { file_id, .. } = media;
-            file_id.as_str()
-        })
-        .collect();
-    let exact = by_ids(connection, ids.iter().copied())?;
+    let ids: Vec<String> = refs.iter().map(|media| media.track_id()).collect();
+    let exact = by_ids(connection, ids.iter().map(String::as_str))?;
     refs.iter()
         .zip(&ids)
-        .map(|(media, id)| match exact.get(*id) {
+        .map(|(media, id)| match exact.get(id) {
             Some(found) => Ok(Some(found.clone())),
             None => another(connection, media),
         })

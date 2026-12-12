@@ -32,7 +32,18 @@ pub struct SettingsValues {
     pub recommendations: bool,
     #[serde(rename = "ui.sidebarCollapsed")]
     pub sidebar_collapsed: bool,
+    /// Where the offline cache goes; empty for the app's own folder.
+    #[serde(rename = "cache.location")]
+    pub cache_location: String,
+    /// Zero means no limit.
+    #[serde(rename = "cache.limitBytes")]
+    #[ts(type = "number")]
+    pub cache_limit_bytes: u64,
+    #[serde(rename = "cache.whileStreaming")]
+    pub cache_while_streaming: bool,
 }
+
+const GIB: u64 = 1024 * 1024 * 1024;
 
 /// Every setting and its default. A new value must have the default's JSON type.
 fn defaults() -> Map<String, Value> {
@@ -42,6 +53,9 @@ fn defaults() -> Map<String, Value> {
         ("playback.replayGain", json!(false)),
         ("recommendations.enabled", json!(true)),
         ("ui.sidebarCollapsed", json!(false)),
+        ("cache.location", json!("")),
+        ("cache.limitBytes", json!(5 * GIB)),
+        ("cache.whileStreaming", json!(true)),
     ]
     .into_iter()
     .map(|(key, value)| (key.to_owned(), value))
@@ -51,6 +65,7 @@ fn defaults() -> Map<String, Value> {
 fn is_valid(key: &str, default: &Value, value: &Value) -> bool {
     match key {
         "playback.queueBehaviour" => matches!(value.as_str(), Some("replace" | "add")),
+        "cache.limitBytes" => value.as_u64().is_some(),
         _ => std::mem::discriminant(default) == std::mem::discriminant(value),
     }
 }

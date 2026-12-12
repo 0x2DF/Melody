@@ -2,7 +2,11 @@
 import type { Availability } from "./Availability";
 import type { Origin } from "./Origin";
 
-export type Track = { id: string, origin: Origin, title: string, artist: string, album?: string, albumArtist?: string, albumId: string, 
+export type Track = { id: string, origin: Origin, 
+/**
+ * The catalog or preset source, and the track's id within it.
+ */
+sourceId?: string, itemId?: string, title: string, artist: string, album?: string, albumArtist?: string, albumId: string, 
 /**
  * The album artist's entry in the Artists view.
  */

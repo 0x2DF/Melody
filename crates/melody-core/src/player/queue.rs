@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+use crate::identity::source_track_id;
 use crate::model::{QueueMode, Repeat, Track};
 
 pub(crate) const MAX_ENTRIES: usize = 10_000;
@@ -20,6 +21,13 @@ pub(crate) const MAX_ENTRIES: usize = 10_000;
 pub(crate) enum MediaRef {
     Library {
         file_id: String,
+        track_key: String,
+        mbid: Option<String>,
+        duration_ms: Option<u64>,
+    },
+    Catalog {
+        source_id: String,
+        item_id: String,
         track_key: String,
         mbid: Option<String>,
         duration_ms: Option<u64>,
@@ -40,11 +48,30 @@ pub(crate) struct Entry {
 impl MediaRef {
     /// A reference to `track` as it is now.
     pub fn of(track: &Track) -> Self {
-        MediaRef::Library {
-            file_id: track.id.clone(),
-            track_key: track.track_key.clone(),
-            mbid: track.mbid.clone(),
-            duration_ms: track.duration_ms,
+        match (&track.source_id, &track.item_id) {
+            (Some(source_id), Some(item_id)) => MediaRef::Catalog {
+                source_id: source_id.clone(),
+                item_id: item_id.clone(),
+                track_key: track.track_key.clone(),
+                mbid: track.mbid.clone(),
+                duration_ms: track.duration_ms,
+            },
+            _ => MediaRef::Library {
+                file_id: track.id.clone(),
+                track_key: track.track_key.clone(),
+                mbid: track.mbid.clone(),
+                duration_ms: track.duration_ms,
+            },
+        }
+    }
+
+    /// The id the referred track has in the index.
+    pub fn track_id(&self) -> String {
+        match self {
+            MediaRef::Library { file_id, .. } => file_id.clone(),
+            MediaRef::Catalog {
+                source_id, item_id, ..
+            } => source_track_id(source_id, item_id),
         }
     }
 }
@@ -277,6 +304,8 @@ mod tests {
             Track {
                 id: name.into(),
                 origin: Origin::Library,
+                source_id: None,
+                item_id: None,
                 title: name.into(),
                 artist: "A".into(),
                 album: None,

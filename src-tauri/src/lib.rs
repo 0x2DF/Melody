@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use melody_audio::{DeviceBackend, Engine};
 use melody_core::accounts::{Accounts, Config};
+use melody_core::cache::{self, Cache};
 use melody_core::db::Database;
 use melody_core::events::{CoreEvent, EventBus};
 use melody_core::library::Library;
@@ -18,6 +19,7 @@ use melody_core::platform::{Platform, PlaybackEngine};
 use melody_core::player::Player;
 use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
+use melody_core::sources::{ManifestGenerator, Sources};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tokio::sync::broadcast::error::RecvError;
@@ -64,12 +66,31 @@ pub fn run() {
                 platform.secrets.clone(),
                 data_dir.join("avatars"),
             )?;
-            app.manage(start_player(
-                &platform,
-                db,
+            let sources = Sources::new(
+                db.clone(),
                 events.clone(),
+                platform.secrets.clone(),
+                data_dir.join("artwork"),
+            );
+            let cache = Cache::new(
+                db.clone(),
+                events.clone(),
+                sources.clone(),
                 settings.clone(),
-            )?);
+                data_dir.join("cache"),
+            );
+            app.manage(ManifestGenerator::new(
+                db.clone(),
+                events.clone(),
+                platform.library_fs.clone(),
+                data_dir.join("artwork"),
+            ));
+            let player = start_player(&platform, db, events.clone(), settings.clone())?;
+            player.set_cache(cache.clone());
+            app.manage(player);
+            cache::spawn_services(sources.clone(), cache.clone());
+            app.manage(sources);
+            app.manage(cache);
             start_accounts(app, accounts, events);
             app.manage(settings);
             app.manage(library);
@@ -133,7 +154,18 @@ pub fn run() {
             commands::auth_sign_out,
             commands::account_update,
             commands::account_set_avatar,
-            commands::account_delete
+            commands::account_delete,
+            commands::sources_list,
+            commands::source_add,
+            commands::source_update,
+            commands::source_remove,
+            commands::source_refresh,
+            commands::manifest_generate,
+            commands::cache_status,
+            commands::cache_pin,
+            commands::cache_unpin,
+            commands::cache_clear,
+            commands::cache_set_location
         ])
         .build(tauri::generate_context!())
         .expect("error while running Melody")

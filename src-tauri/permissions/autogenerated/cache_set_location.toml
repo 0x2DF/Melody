@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cache-set-location"
+description = "Enables the cache_set_location command without any pre-configured scope."
+commands.allow = ["cache_set_location"]
+
+[[permission]]
+identifier = "deny-cache-set-location"
+description = "Denies the cache_set_location command without any pre-configured scope."
+commands.deny = ["cache_set_location"]

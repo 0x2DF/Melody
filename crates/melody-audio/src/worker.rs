@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use melody_core::engine::{EngineEvent, Source};
+use melody_core::engine::{EngineEvent, Source, Streamed};
 use rtrb::{Producer, RingBuffer};
 
 use crate::Listener;
@@ -35,6 +35,8 @@ struct Deck {
     id: u64,
     decoder: Decoder,
     gain: f32,
+    /// Present while the source is still downloading.
+    stream: Option<Arc<dyn Streamed>>,
     /// Heard before the latest seek.
     listened_ms: u64,
     /// Decoded ahead of being needed.
@@ -51,10 +53,16 @@ impl Deck {
             id,
             decoder,
             gain: source.gain,
+            stream: source.stream,
             listened_ms: 0,
             primed: Vec::new(),
             finished: false,
         })
+    }
+
+    /// Whether the next frames can be decoded without waiting for them.
+    fn ready(&self) -> bool {
+        self.stream.as_ref().is_none_or(|stream| stream.ready())
     }
 
     /// The next frames at the source's rate, with its gain applied.
@@ -79,6 +87,17 @@ impl Deck {
         self.finished = !self.decoder.seek(position_ms)?;
         Ok(())
     }
+}
+
+fn ready(source: &Source) -> bool {
+    source.stream.as_ref().is_none_or(|stream| stream.ready())
+}
+
+/// A source to open once enough of it has arrived.
+struct Pending {
+    source: Source,
+    start_ms: u64,
+    playing: bool,
 }
 
 /// Where in the output a source's audio begins, and which moment of it that is.
@@ -106,6 +125,10 @@ pub(crate) struct Worker {
     current: Option<Deck>,
     /// The preloaded successor.
     ahead: Option<Deck>,
+    /// Loaded, and still waiting for its first bytes.
+    loading: Option<Pending>,
+    /// Preloaded, and still waiting for its first bytes.
+    arriving: Option<Source>,
     /// Decoded to its end and still being heard, while `current` follows it.
     leaving: Option<Deck>,
     /// Of the source being heard.
@@ -134,6 +157,8 @@ impl Worker {
             current: None,
             ahead: None,
             leaving: None,
+            loading: None,
+            arriving: None,
             mark: Mark::default(),
             next_mark: None,
             written: 0,
@@ -148,12 +173,14 @@ impl Worker {
 
     pub fn run(mut self, commands: &Receiver<Command>) {
         loop {
-            let wait = if self.current.is_some() { TICK } else { IDLE };
+            let busy = self.current.is_some() || self.loading.is_some();
+            let wait = if busy { TICK } else { IDLE };
             match commands.recv_timeout(wait) {
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(command) => self.handle(command),
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            self.open_arrived();
             self.watch_output();
             self.fill();
             self.report();
@@ -169,15 +196,23 @@ impl Worker {
             Command::Load(source, start_ms, playing) => self.load(source, start_ms, playing),
             Command::Preload(source) => self.preload(source),
             Command::Play => {
-                if self.current.is_some() && self.open_output() {
+                if let Some(pending) = &mut self.loading {
+                    pending.playing = true;
+                } else if self.current.is_some() && self.open_output() {
                     self.controls.set_paused(false);
                 }
             }
             Command::Pause => {
+                if let Some(pending) = &mut self.loading {
+                    pending.playing = false;
+                }
                 self.controls.set_paused(true);
                 self.report_position();
             }
             Command::Seek(position_ms) => {
+                if let Some(pending) = &mut self.loading {
+                    pending.start_ms = position_ms;
+                }
                 self.seek(position_ms);
                 self.report_position();
             }
@@ -195,6 +230,8 @@ impl Worker {
         self.current = None;
         self.ahead = None;
         self.leaving = None;
+        self.loading = None;
+        self.arriving = None;
         self.restart(0);
     }
 
@@ -221,6 +258,32 @@ impl Worker {
     fn load(&mut self, source: Source, start_ms: u64, playing: bool) {
         self.controls.set_paused(true);
         self.unload();
+        self.loading = Some(Pending {
+            source,
+            start_ms,
+            playing,
+        });
+        self.open_arrived();
+    }
+
+    /// Opens whatever was waiting for its first bytes and now has them.
+    fn open_arrived(&mut self) {
+        if let Some(pending) = self.loading.take_if(|pending| ready(&pending.source)) {
+            self.start(pending);
+        }
+        if self.current.is_some()
+            && let Some(source) = self.arriving.take_if(|source| ready(source))
+        {
+            self.prime(source);
+        }
+    }
+
+    fn start(&mut self, pending: Pending) {
+        let Pending {
+            source,
+            start_ms,
+            playing,
+        } = pending;
         let mut deck = match Deck::open(source) {
             Ok(deck) => deck,
             Err((id, message)) => return self.emit(EngineEvent::Failed { id, message }),
@@ -255,7 +318,11 @@ impl Worker {
             self.seek(position_ms);
         }
         self.ahead = None;
-        let Some(source) = source else { return };
+        self.arriving = source;
+        self.open_arrived();
+    }
+
+    fn prime(&mut self, source: Source) {
         let opened = Deck::open(source).and_then(|mut deck| {
             let mut primed = Vec::new();
             deck.read(&mut primed)
@@ -440,6 +507,10 @@ impl Worker {
                         continue;
                     }
                 }
+            }
+            // What has been heard so far plays on while more arrives.
+            if !deck.ready() {
+                return;
             }
             if let Err(message) = deck.read(&mut self.chunk) {
                 self.fail(message);

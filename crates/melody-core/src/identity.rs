@@ -90,6 +90,11 @@ pub fn artist_id(album_artist: &str) -> String {
     sha1_hex(fold(album_artist).as_bytes())
 }
 
+/// The stable id of a track in a source, which also names its cached copy.
+pub fn source_track_id(source_id: &str, item_id: &str) -> String {
+    sha1_hex(format!("{source_id}\u{1f}{item_id}").as_bytes())
+}
+
 /// Identity of an album: album artist and title. All discs belong to it.
 pub fn album_id(album_artist: &str, album: &str) -> String {
     sha1_hex(format!("{}\u{1f}{}", fold(album_artist), fold(album)).as_bytes())

@@ -4,7 +4,9 @@ use serde_json::{Map, Value, json};
 use tokio::sync::broadcast;
 
 use crate::error::AppError;
-use crate::model::{AuthState, PlayerPosition, PlayerState, QueueItem, ScanProgress, ScanSummary};
+use crate::model::{
+    AuthState, ManifestProgress, PlayerPosition, PlayerState, QueueItem, ScanProgress, ScanSummary,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreEvent {
@@ -30,6 +32,13 @@ pub enum CoreEvent {
     AuthChanged(Box<AuthState>),
     /// A sign-in link could not be used.
     AuthError(AppError),
+    /// A source was added, changed or removed, or its status did.
+    SourcesChanged,
+    /// What is cached or pinned changed.
+    CacheChanged,
+    /// Something pinned could not be kept.
+    CacheError(AppError),
+    ManifestProgress(ManifestProgress),
 }
 
 impl CoreEvent {
@@ -49,6 +58,10 @@ impl CoreEvent {
             CoreEvent::HistoryChanged => "history:changed",
             CoreEvent::AuthChanged(_) => "auth:changed",
             CoreEvent::AuthError(_) => "auth:error",
+            CoreEvent::SourcesChanged => "sources:status",
+            CoreEvent::CacheChanged => "cache:changed",
+            CoreEvent::CacheError(_) => "cache:error",
+            CoreEvent::ManifestProgress(_) => "manifest:progress",
         }
     }
 
@@ -60,11 +73,16 @@ impl CoreEvent {
             CoreEvent::LibraryChanged
             | CoreEvent::QueueChanged
             | CoreEvent::PlaylistsChanged
-            | CoreEvent::HistoryChanged => Value::Null,
+            | CoreEvent::HistoryChanged
+            | CoreEvent::SourcesChanged
+            | CoreEvent::CacheChanged => Value::Null,
+            CoreEvent::ManifestProgress(progress) => json!(progress),
             CoreEvent::PlayerState(state) => json!(state),
             CoreEvent::PlayerPosition(position) => json!(position),
             CoreEvent::TrackChanged(item) => json!(item),
-            CoreEvent::PlayerError(error) | CoreEvent::AuthError(error) => json!(error),
+            CoreEvent::PlayerError(error)
+            | CoreEvent::AuthError(error)
+            | CoreEvent::CacheError(error) => json!(error),
             CoreEvent::AuthChanged(state) => json!(state),
         }
     }

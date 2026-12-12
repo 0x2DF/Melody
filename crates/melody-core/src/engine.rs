@@ -3,6 +3,15 @@
 
 use crate::platform::MediaSource;
 
+/// Audio that is still arriving. The engine decodes from it only when that will
+/// not make it wait.
+pub trait Streamed: Send + Sync {
+    /// Whether enough is here to go on, or nothing more will come.
+    fn ready(&self) -> bool;
+    /// Makes any read that is waiting give up.
+    fn cancel(&self);
+}
+
 /// Audio ready to be played.
 pub struct Source {
     /// Chosen by the caller, different for every source, and quoted in events.
@@ -12,6 +21,8 @@ pub struct Source {
     pub extension: Option<String>,
     /// A linear factor applied to the samples (ReplayGain).
     pub gain: f32,
+    /// Present for a source that is still downloading.
+    pub stream: Option<std::sync::Arc<dyn Streamed>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
