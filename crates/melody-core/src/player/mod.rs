@@ -10,23 +10,25 @@ mod tests;
 
 use std::path::Path;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::cache::Cache;
 use crate::db::Database;
 use crate::engine::{EngineEvent, PlaybackEngine, Source};
 use crate::error::{AppError, Result};
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
-    Availability, PlayScope, PlayerPosition, PlayerState, PlayerStatus, QueueItem, QueueMode,
-    QueueState, Repeat, Track,
+    PlayScope, PlayerPosition, PlayerState, PlayerStatus, QueueItem, QueueMode, QueueState, Repeat,
+    Track,
 };
 use crate::platform::{LibraryFs, MediaCommand, MediaControls, NowPlaying, PlaybackState};
 use crate::settings::Settings;
 use crate::time::now_ms;
 use queue::{Entry, MAX_ENTRIES, Queue, Removed};
+use resolve::Location;
 use store::Levels;
 
 /// Previous restarts the track when this far into it.
@@ -50,6 +52,8 @@ struct Inner {
     engine: Arc<dyn PlaybackEngine>,
     media: Arc<dyn MediaControls>,
     settings: Settings,
+    /// Where catalog tracks come from.
+    cache: OnceLock<Cache>,
     state: Mutex<State>,
 }
 
@@ -168,6 +172,7 @@ impl Player {
                 engine,
                 media,
                 settings,
+                cache: OnceLock::new(),
                 state: Mutex::new(state),
             }),
         };
@@ -178,6 +183,11 @@ impl Player {
             player.announce(&mut player.state());
         }
         Ok(player)
+    }
+
+    /// Lets catalog tracks be played.
+    pub fn set_cache(&self, cache: Cache) {
+        let _ = self.inner.cache.set(cache);
     }
 
     /// Handles engine events on their own thread until the sender is dropped.
@@ -338,11 +348,30 @@ impl Player {
             .read(|connection| resolve::resolve(connection, std::slice::from_ref(entry)))?
             .pop()
             .flatten()
-            .filter(|found| found.track.availability == Availability::Available);
-        let missing = || skipped("PLAY_UNAVAILABLE", &entry.track, "The file is unavailable.");
+            .filter(|found| found.track.availability.playable());
+        let missing = || skipped("PLAY_UNAVAILABLE", &entry.track, "It is unavailable.");
         let found = found.ok_or_else(missing)?;
-        let file = self.inner.fs.file(&found.folder, &found.rel_path);
-        let reader = self.inner.fs.open(&file).map_err(|_| missing())?;
+        let (reader, extension, stream) = match &found.location {
+            Location::File { folder, rel_path } => {
+                let file = self.inner.fs.file(folder, rel_path);
+                let reader = self.inner.fs.open(&file).map_err(|_| missing())?;
+                let extension = Path::new(rel_path)
+                    .extension()
+                    .map(|extension| extension.to_string_lossy().to_lowercase());
+                (reader, extension, None)
+            }
+            Location::Source {
+                source_id,
+                stream_url,
+                extension,
+            } => {
+                let cache = self.inner.cache.get().ok_or_else(missing)?;
+                let opened = cache
+                    .open(&found.track.id, source_id, stream_url)
+                    .map_err(|_| missing())?;
+                (opened.reader, extension.clone(), opened.stream)
+            }
+        };
         let normalise = self
             .inner
             .settings
@@ -358,10 +387,9 @@ impl Player {
         let source = Source {
             id: state.tickets,
             reader,
-            extension: Path::new(&found.rel_path)
-                .extension()
-                .map(|extension| extension.to_string_lossy().to_lowercase()),
+            extension,
             gain,
+            stream,
         };
         Ok((source, found.track.duration_ms))
     }
@@ -805,7 +833,7 @@ impl Player {
             let playable = self
                 .entries(scope, std::slice::from_ref(&ids[first]))?
                 .first()
-                .is_some_and(|(_, entry)| entry.track.availability == Availability::Available);
+                .is_some_and(|(_, entry)| entry.track.availability.playable());
             if !playable {
                 return Err(unavailable());
             }
@@ -909,7 +937,12 @@ impl Player {
     pub fn queue_play_entry(&self, entry_id: &str) -> Result<()> {
         let state = &mut *self.state();
         let index = state.queue.position_of(entry_id)?;
-        if self.item(&state.queue.entries[index]).track.availability != Availability::Available {
+        if !self
+            .item(&state.queue.entries[index])
+            .track
+            .availability
+            .playable()
+        {
             return Err(unavailable());
         }
         state.queue.current = index;

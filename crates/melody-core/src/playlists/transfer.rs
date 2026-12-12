@@ -193,6 +193,8 @@ struct Candidate {
     duration_ms: Option<u64>,
     /// A file named by path that the library holds.
     file_id: Option<String>,
+    /// A source and the track's id within it.
+    item: Option<(String, String)>,
     track_key: Option<String>,
     mbid: Option<String>,
     added_by: AddedBy,
@@ -340,6 +342,7 @@ fn parse_m3u(text: &str, dir: Option<&str>, connection: &Connection) -> Result<P
                 artist
             };
             parsed.candidates.push(Candidate {
+                item: None,
                 track_key: Some(track_key(&artist, &title)),
                 title,
                 artist,
@@ -390,13 +393,17 @@ fn parse_json(text: &str) -> Result<Parsed> {
             let artist = Some(clean(&entry.artist))
                 .filter(|artist| !artist.is_empty())
                 .unwrap_or_else(|| UNKNOWN_ARTIST.to_owned());
-            // Only the library has references so far; any other entry is found
-            // by what it is called.
-            let library = entry.reference.get("origin").and_then(Value::as_str) == Some("library");
+            // An entry with no usable reference is found by what it is called.
+            let origin = entry.reference.get("origin").and_then(Value::as_str);
+            let library = origin == Some("library");
+            let item = text_field(&entry.reference, "sourceId")
+                .zip(text_field(&entry.reference, "itemId"))
+                .filter(|_| origin == Some("catalog"));
             let key = text_field(&entry.reference, "trackKey")
-                .filter(|_| library)
+                .filter(|_| library || item.is_some())
                 .unwrap_or_else(|| track_key(&artist, &title));
             Candidate {
+                item,
                 file_id: text_field(&entry.reference, "fileId").filter(|_| library),
                 track_key: Some(key),
                 mbid: text_field(&entry.reference, "mbid").map(|mbid| mbid.to_lowercase()),
@@ -443,14 +450,28 @@ pub(crate) fn import(connection: &mut Connection, file: &PickedFile) -> Result<P
     let refs: Vec<MediaRef> = parsed
         .candidates
         .iter()
-        .map(|candidate| MediaRef::Library {
-            file_id: candidate
-                .file_id
-                .clone()
-                .unwrap_or_else(|| format!("import:{}", uuid::Uuid::new_v4())),
-            track_key: candidate.track_key.clone().unwrap_or_default(),
-            mbid: candidate.mbid.clone(),
-            duration_ms: candidate.duration_ms,
+        .map(|candidate| {
+            let track_key = candidate.track_key.clone().unwrap_or_default();
+            let mbid = candidate.mbid.clone();
+            let duration_ms = candidate.duration_ms;
+            match candidate.item.clone() {
+                Some((source_id, item_id)) => MediaRef::Catalog {
+                    source_id,
+                    item_id,
+                    track_key,
+                    mbid,
+                    duration_ms,
+                },
+                None => MediaRef::Library {
+                    file_id: candidate
+                        .file_id
+                        .clone()
+                        .unwrap_or_else(|| format!("import:{}", uuid::Uuid::new_v4())),
+                    track_key,
+                    mbid,
+                    duration_ms,
+                },
+            }
         })
         .collect();
     let found = resolve_refs(connection, &refs.iter().collect::<Vec<_>>())?;

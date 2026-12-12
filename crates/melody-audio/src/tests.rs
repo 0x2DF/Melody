@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use melody_core::engine::{EngineEvent, PlaybackEngine, Source};
+use melody_core::engine::{EngineEvent, PlaybackEngine, Source, Streamed};
 
 use crate::decode::Decoder;
 use crate::{Backend, Engine, Lost, Renderer};
@@ -173,6 +173,7 @@ fn source(id: u64, bytes: Vec<u8>, extension: &str) -> Source {
         reader: Box::new(Cursor::new(bytes)),
         extension: Some(extension.into()),
         gain: 1.0,
+        stream: None,
     }
 }
 
@@ -511,6 +512,7 @@ fn bench_start_and_control_latency() {
         reader: Box::new(std::fs::File::open(file.path()).unwrap()),
         extension: Some("wav".into()),
         gain: 1.0,
+        stream: None,
     };
     let rig = Rig::new(48_000);
     // Until the device, asking every 5 ms, is given what `wanted` describes.
@@ -539,4 +541,51 @@ fn bench_start_and_control_latency() {
     let start = Instant::now();
     rig.engine.load(open(2), 0, true);
     heard("change track", 200, &|s| s > 0.1, start);
+}
+
+/// A download stood in for by two switches.
+#[derive(Default)]
+struct Arriving {
+    here: std::sync::atomic::AtomicBool,
+    cancelled: std::sync::atomic::AtomicBool,
+}
+
+impl Streamed for Arriving {
+    fn ready(&self) -> bool {
+        self.here.load(Ordering::SeqCst)
+    }
+
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn a_streamed_source_is_opened_once_it_arrives_and_given_up_when_replaced() {
+    let mut rig = Rig::new(44_100);
+    let download = std::sync::Arc::new(Arriving::default());
+    let streamed = Source {
+        stream: Some(download.clone()),
+        ..source(1, wav(44_100, 4_410, ramp(0)), "wav")
+    };
+    rig.engine.load(streamed, 0, true);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(rig.events.try_recv().is_err(), "nothing has started");
+
+    download.here.store(true, Ordering::SeqCst);
+    rig.wait_for(ids(1));
+    assert_eq!(rig.play_out().len() / 2, 4_410);
+
+    let next = std::sync::Arc::new(Arriving::default());
+    rig.engine.load(
+        Source {
+            stream: Some(next.clone()),
+            ..source(2, wav(44_100, 10, ramp(0)), "wav")
+        },
+        0,
+        true,
+    );
+    rig.engine
+        .load(source(3, wav(44_100, 10, ramp(0)), "wav"), 0, true);
+    assert!(next.cancelled.load(Ordering::SeqCst));
 }

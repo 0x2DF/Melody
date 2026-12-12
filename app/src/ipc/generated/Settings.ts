@@ -4,4 +4,12 @@ import type { QueueBehaviour } from "./QueueBehaviour";
 /**
  * The shape of the settings snapshot, from which the UI's type is generated.
  */
-export type Settings = { "playback.queueBehaviour": QueueBehaviour, "playback.gapless": boolean, "playback.replayGain": boolean, "recommendations.enabled": boolean, "ui.sidebarCollapsed": boolean, };
+export type Settings = { "playback.queueBehaviour": QueueBehaviour, "playback.gapless": boolean, "playback.replayGain": boolean, "recommendations.enabled": boolean, "ui.sidebarCollapsed": boolean, 
+/**
+ * Where the offline cache goes; empty for the app's own folder.
+ */
+"cache.location": string, 
+/**
+ * Zero means no limit.
+ */
+"cache.limitBytes": number, "cache.whileStreaming": boolean, };

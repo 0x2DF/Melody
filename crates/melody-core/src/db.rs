@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_playlists.sql"),
     include_str!("../migrations/0005_added_at.sql"),
     include_str!("../migrations/0006_accounts.sql"),
+    include_str!("../migrations/0007_sources.sql"),
 ];
 
 const READERS: usize = 4;
@@ -208,10 +209,14 @@ mod tests {
             "lyrics_cache",
             "gates_cache",
             "account_cache",
+            "sources",
+            "source_tracks",
+            "offline_cache",
+            "offline_pins",
+            "source_access",
         ] {
             assert!(tables.iter().any(|name| name == table), "missing {table}");
         }
-        assert!(!tables.iter().any(|name| name == "sources"));
     }
 
     #[test]

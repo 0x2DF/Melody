@@ -78,17 +78,35 @@ impl NewEntry {
     }
 }
 
-/// The track an entry stands for when the library holds nothing like it.
+/// The track an entry stands for when the index holds nothing like it.
 pub(crate) fn remembered(media: &MediaRef, snapshot: &Snapshot) -> Track {
-    let MediaRef::Library {
-        file_id,
-        track_key,
-        mbid,
-        duration_ms,
-    } = media;
+    let (origin, source_id, item_id, track_key, mbid, duration_ms) = match media {
+        MediaRef::Library {
+            track_key,
+            mbid,
+            duration_ms,
+            ..
+        } => (Origin::Library, None, None, track_key, mbid, duration_ms),
+        MediaRef::Catalog {
+            source_id,
+            item_id,
+            track_key,
+            mbid,
+            duration_ms,
+        } => (
+            Origin::Catalog,
+            Some(source_id.clone()),
+            Some(item_id.clone()),
+            track_key,
+            mbid,
+            duration_ms,
+        ),
+    };
     Track {
-        id: file_id.clone(),
-        origin: Origin::Library,
+        id: media.track_id(),
+        origin,
+        source_id,
+        item_id,
         title: snapshot.title.clone(),
         artist: snapshot.artist.clone(),
         album: snapshot.album.clone(),
@@ -364,12 +382,17 @@ pub(crate) fn append(transaction: &Transaction, id: &str, entries: &[NewEntry]) 
     let mut insert = transaction.prepare(
         "INSERT INTO playlist_entries (id, playlist_id, ref_json, track_key, mbid, position,
              origin, added_by, added_at, duration_ms, snapshot_json)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'library', ?7, ?8, ?9, ?10)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?;
     for (index, entry) in entries.iter().enumerate() {
-        let MediaRef::Library {
-            track_key, mbid, ..
-        } = &entry.media;
+        let (origin, track_key, mbid) = match &entry.media {
+            MediaRef::Library {
+                track_key, mbid, ..
+            } => ("library", track_key, mbid),
+            MediaRef::Catalog {
+                track_key, mbid, ..
+            } => ("catalog", track_key, mbid),
+        };
         insert.execute(params![
             uuid::Uuid::new_v4().to_string(),
             id,
@@ -377,6 +400,7 @@ pub(crate) fn append(transaction: &Transaction, id: &str, entries: &[NewEntry]) 
             track_key,
             mbid,
             last + 1.0 + index as f64,
+            origin,
             name(entry.added_by),
             now,
             entry.snapshot.duration_ms,

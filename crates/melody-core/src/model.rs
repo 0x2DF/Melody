@@ -23,12 +23,23 @@ pub enum Availability {
     Locked,
 }
 
+impl Availability {
+    pub fn playable(self) -> bool {
+        matches!(self, Availability::Available | Availability::Cached)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, optional_fields)]
 pub struct Track {
     pub id: String,
     pub origin: Origin,
+    /// The catalog or preset source, and the track's id within it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
     pub title: String,
     pub artist: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -533,4 +544,153 @@ pub enum SignUpOutcome {
     SignedIn,
     /// An email with a confirmation link was sent.
     ConfirmEmail,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SourceKind {
+    Manifest,
+    Subsonic,
+    Jamendo,
+    InternetArchive,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SourceStatus {
+    Online,
+    Unreachable,
+    AuthFailed,
+    Invalid,
+    Refreshing,
+}
+
+/// How a source is signed in to. It goes to the core once and is kept in the
+/// credential store; the UI never reads it back.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum SourceAuth {
+    #[default]
+    None,
+    /// HTTP basic for a manifest; token and salt for Subsonic.
+    Basic {
+        username: String,
+        password: String,
+    },
+    Bearer {
+        token: String,
+    },
+    Headers {
+        headers: std::collections::BTreeMap<String, String>,
+    },
+    /// The OpenSubsonic API-key extension.
+    ApiKey {
+        key: String,
+    },
+}
+
+impl std::fmt::Debug for SourceAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SourceAuth(..)")
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct NewSource {
+    pub kind: SourceKind,
+    /// The source's own name, or its host, when absent.
+    pub name: Option<String>,
+    pub url: String,
+    #[serde(default)]
+    #[ts(as = "Option<SourceAuth>")]
+    pub auth: SourceAuth,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export, optional_fields)]
+pub struct SourceChange {
+    pub name: Option<String>,
+    pub url: Option<String>,
+    /// Absent keeps the stored credentials.
+    pub auth: Option<SourceAuth>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct Source {
+    pub id: String,
+    pub kind: SourceKind,
+    pub name: String,
+    pub url: String,
+    pub is_preset: bool,
+    pub enabled: bool,
+    pub status: SourceStatus,
+    /// Why the status is not online, or what a refresh had to leave out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub track_count: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_refreshed_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ManifestProgress {
+    pub processed: u32,
+    pub total: u32,
+}
+
+/// What a generated manifest holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ManifestSummary {
+    pub tracks: u32,
+    pub parts: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum CacheScopeKind {
+    Track,
+    Album,
+    Playlist,
+}
+
+/// What "Available offline" is switched on for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CacheRef {
+    pub kind: CacheScopeKind,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct CacheStatus {
+    /// Where the files are.
+    pub location: String,
+    /// Zero means no limit.
+    #[ts(type = "number")]
+    pub limit_bytes: u64,
+    #[ts(type = "number")]
+    pub used_bytes: u64,
+    pub cache_while_streaming: bool,
+    /// What is marked "Available offline".
+    pub pinned: Vec<CacheRef>,
+    /// Pinned tracks that do not fit within the limit.
+    pub over_limit: u32,
 }

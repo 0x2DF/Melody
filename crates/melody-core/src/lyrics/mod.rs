@@ -13,7 +13,7 @@ use crate::db::Database;
 use crate::error::Result;
 use crate::model::{Lyrics, LyricsSource};
 use crate::platform::{FolderRef, LibraryFs};
-use crate::player::resolve;
+use crate::player::resolve::{self, Location};
 
 pub use lrc::Parsed;
 
@@ -74,12 +74,12 @@ impl LyricsReader {
             .db
             .read(|connection| resolve::by_ids(connection, [track_id]))?
             .remove(track_id);
-        let Some(found) = found else {
+        let Some(Location::File { folder, rel_path }) = found.map(|found| found.location) else {
             return Ok(Lyrics::None);
         };
-        let file = self.fs.file(&found.folder, &found.rel_path);
+        let file = self.fs.file(&folder, &rel_path);
         let embedded = match self.fs.open(&file) {
-            Ok(source) => embedded::read(source, &extension(&found.rel_path)),
+            Ok(source) => embedded::read(source, &extension(&rel_path)),
             Err(_) => embedded::Embedded::default(),
         };
 
@@ -89,7 +89,7 @@ impl LyricsReader {
                 source: LyricsSource::Embedded,
             });
         }
-        if let Some(lyrics) = self.sidecar(&found.folder, &found.rel_path) {
+        if let Some(lyrics) = self.sidecar(&folder, &rel_path) {
             return Ok(lyrics);
         }
         Ok(embedded

@@ -119,6 +119,8 @@ impl Accounts {
         if matches!(accounts.inner.secrets.get(REFRESH_TOKEN), Ok(None)) {
             store::clear_account(&accounts.inner.db)?;
         }
+        // The last run's answer may be out of date.
+        accounts.apply_access()?;
         Ok(accounts)
     }
 
@@ -181,6 +183,29 @@ impl Accounts {
             .any(|gate| gate.feature == feature && state.tier >= gate.min_tier))
     }
 
+    /// Writes down whether catalog sources may be used, which every query
+    /// follows, and tells the views when that changes.
+    fn apply_access(&self) -> Result<()> {
+        let unlocked = self.can_use(Feature::CatalogSources)?;
+        let changed = self.inner.db.write(move |connection| {
+            Ok(connection.execute(
+                "UPDATE source_access SET unlocked = ?1 WHERE unlocked <> ?1",
+                [unlocked],
+            )? > 0)
+        })?;
+        if changed {
+            for event in [
+                CoreEvent::LibraryChanged,
+                CoreEvent::PlaylistsChanged,
+                CoreEvent::QueueChanged,
+                CoreEvent::SourcesChanged,
+            ] {
+                self.inner.events.emit(event);
+            }
+        }
+        Ok(())
+    }
+
     /// Announces the state if it differs from what was last announced.
     fn publish(&self) -> Result<()> {
         let state = self.state()?;
@@ -195,7 +220,8 @@ impl Accounts {
                 .events
                 .emit(CoreEvent::AuthChanged(Box::new(state)));
         }
-        Ok(())
+        // After the account, so the lists reload knowing who is signed in.
+        self.apply_access()
     }
 
     /// The file behind the `melodyimg` name `avatar_<id>`.

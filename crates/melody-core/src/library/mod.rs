@@ -1,6 +1,6 @@
 //! The local library: scan folders, the index over them and search.
 
-mod artwork;
+pub(crate) mod artwork;
 pub(crate) mod queries;
 mod scanner;
 mod tags;
@@ -26,7 +26,7 @@ use crate::platform::{FolderRef, LibraryFs};
 use crate::time::now_ms;
 
 pub use tags::AUDIO_EXTENSIONS;
-pub(crate) use tags::UNKNOWN_ARTIST;
+pub(crate) use tags::{UNKNOWN_ALBUM, UNKNOWN_ARTIST};
 
 #[derive(Clone)]
 pub struct Library {

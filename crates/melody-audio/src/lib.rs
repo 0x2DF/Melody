@@ -11,11 +11,11 @@ mod render;
 mod resample;
 mod worker;
 
-use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use melody_core::engine::{EngineEvent, PlaybackEngine, Source};
+use melody_core::engine::{EngineEvent, PlaybackEngine, Source, Streamed};
 
 pub use device::DeviceBackend;
 pub use render::{Backend, Controls, Lost, Renderer};
@@ -28,6 +28,9 @@ pub type Listener = Box<dyn Fn(EngineEvent) + Send>;
 pub struct Engine {
     commands: Sender<Command>,
     controls: Arc<Controls>,
+    /// The downloads behind the sources given to the engine, so that a read
+    /// waiting on one can be cut short.
+    streams: Mutex<Vec<Arc<dyn Streamed>>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -42,6 +45,7 @@ impl Engine {
         Ok(Self {
             commands,
             controls,
+            streams: Mutex::default(),
             thread: Some(thread),
         })
     }
@@ -53,12 +57,32 @@ impl Engine {
     }
 }
 
+impl Engine {
+    /// Remembers a source's download; `replacing` gives up every other one.
+    fn follow(&self, source: Option<&Source>, replacing: bool) {
+        let mut streams = self
+            .streams
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if replacing {
+            streams.drain(..).for_each(|stream| stream.cancel());
+        }
+        // Those nothing else holds are over.
+        streams.retain(|stream| Arc::strong_count(stream) > 1);
+        if let Some(stream) = source.and_then(|source| source.stream.clone()) {
+            streams.push(stream);
+        }
+    }
+}
+
 impl PlaybackEngine for Engine {
     fn load(&self, source: Source, start_ms: u64, playing: bool) {
+        self.follow(Some(&source), true);
         self.send(Command::Load(source, start_ms, playing));
     }
 
     fn preload(&self, source: Option<Source>) {
+        self.follow(source.as_ref(), false);
         self.send(Command::Preload(source));
     }
 
@@ -81,6 +105,7 @@ impl PlaybackEngine for Engine {
     }
 
     fn stop(&self) {
+        self.follow(None, true);
         self.controls.set_paused(true);
         self.send(Command::Stop);
     }

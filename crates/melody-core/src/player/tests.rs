@@ -1,5 +1,6 @@
 //! The player against a recording engine and a library inserted directly.
 
+use crate::model::Availability;
 use std::collections::HashSet;
 use std::io::Cursor;
 use std::sync::mpsc::Sender;
