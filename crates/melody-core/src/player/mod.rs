@@ -207,6 +207,11 @@ impl Player {
         self.describe(&state)
     }
 
+    /// The tracks played most recently, from the play history.
+    pub fn recently_played(&self) -> Result<Vec<Track>> {
+        self.inner.db.read(store::recently_played)
+    }
+
     pub fn queue_state(&self) -> Result<QueueState> {
         let state = self.state();
         let found = self
@@ -502,7 +507,10 @@ impl Player {
             });
         if play.row.is_none() && listened_ms >= threshold {
             match store::add_play(&self.inner.db, &play.entry, listened_ms) {
-                Ok(row) => play.row = Some(row),
+                Ok(row) => {
+                    play.row = Some(row);
+                    self.inner.events.emit(CoreEvent::HistoryChanged);
+                }
                 Err(error) => tracing::error!(%error, "could not record a play"),
             }
         }

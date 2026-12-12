@@ -6,6 +6,20 @@ import { usePlayerStore } from '../stores/player'
 const SEEK_MS = 10_000
 const VOLUME_STEP = 0.05
 
+/** What the handler below does, as Settings lists it. */
+export const SHORTCUTS = [
+  { keys: ['Space'], action: 'Play or pause' },
+  { keys: ['Ctrl + Right', 'Ctrl + Left'], action: 'Next or previous track' },
+  {
+    keys: ['Shift + Right', 'Shift + Left'],
+    action: `Seek ${SEEK_MS / 1000} seconds forward or back`,
+  },
+  {
+    keys: ['Ctrl + Up', 'Ctrl + Down'],
+    action: `Volume up or down ${Math.round(VOLUME_STEP * 100)}%`,
+  },
+]
+
 const TYPING =
   'textarea, select, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="range"])'
 /** Things Space operates when the keyboard has focused them. */

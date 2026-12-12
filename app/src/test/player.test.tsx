@@ -50,7 +50,7 @@ function renderAt(path: string, library: Partial<MockLibrary> = playing) {
 /** The commands that change something. */
 const sent = (core: ReturnType<typeof createMockTransport>) =>
   core.calls
-    .filter(({ command }) => !/(_get$|_list$|^library_|^scan_|^search$)/.test(command))
+    .filter(({ command }) => !/(_get$|_list$|^library_|^history_|^scan_|^search$)/.test(command))
     .map(({ command, args }) => (args ? [command, args] : [command]))
 
 const bar = () => screen.findByRole('region', { name: 'Player' })

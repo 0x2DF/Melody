@@ -614,3 +614,25 @@ fn a_scan_announces_progress_and_completion() {
     assert_eq!(names.last(), Some(&"scan:finished"));
     assert!(names.contains(&"library:changed"));
 }
+
+#[test]
+fn recent_albums_follow_when_a_file_first_arrived_not_when_it_changed() {
+    let fixture = Fixture::new();
+    let newest = || -> Vec<String> {
+        let albums = fixture.library.recent_albums().unwrap();
+        albums.into_iter().map(|album| album.name).collect()
+    };
+    fixture.add("old/one.wav", song("One", "A", "Old"));
+    fixture.add_folder("");
+    fixture.scan();
+    // The clock that dates an arrival counts in milliseconds.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    fixture.add("new/two.wav", song("Two", "B", "New"));
+    fixture.scan();
+    assert_eq!(newest(), ["New", "Old"]);
+
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    fixture.add("old/one.wav", song("One again", "A", "Old"));
+    fixture.scan();
+    assert_eq!(newest(), ["New", "Old"]);
+}

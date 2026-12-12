@@ -17,7 +17,7 @@ function Songs() {
     descending: false,
   })
   const query = { ...order, filter: useDebounce(filter, 250) }
-  const { total, trackAt, onRange, error } = useTrackPages(query)
+  const { total, trackAt, onRange, error, retry } = useTrackPages(query)
   const onSort = (sort: TrackSort) =>
     setOrder((current) => ({
       sort,
@@ -38,7 +38,11 @@ function Songs() {
         <ScopeActions scope={{ kind: 'library', query }} />
       </div>
       {total === undefined ? (
-        <ViewState error={error} />
+        <ViewState error={error} onRetry={retry} />
+      ) : total === 0 ? (
+        <p className="text-muted px-6">
+          {query.filter ? `No songs match “${query.filter}”.` : 'No songs yet.'}
+        </p>
       ) : (
         <TrackTable
           label="Songs"

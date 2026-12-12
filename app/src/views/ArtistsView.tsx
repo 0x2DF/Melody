@@ -20,7 +20,7 @@ function Artists() {
   const artists = useArtists()
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState<keyof typeof SORTS>('name')
-  if (!artists.data) return <ViewState error={artists.error} />
+  if (!artists.data) return <ViewState error={artists.error} onRetry={artists.refetch} />
 
   const wanted = fold(filter)
   const shown = artists.data.filter((artist) => fold(artist.name).includes(wanted))
@@ -59,6 +59,11 @@ function Artists() {
         <p className="text-muted flex-1 text-sm">{plural(cards.length, 'artist')}</p>
         <ScopeActions scope={{ kind: 'library', query: {} }} shuffleLabel="Shuffle all" />
       </div>
+      {cards.length === 0 && (
+        <p className="text-muted px-6">
+          {filter ? `No artists match “${filter}”.` : 'No artists yet.'}
+        </p>
+      )}
       <CardGrid label="Artists" cards={cards} kind="artist" />
     </>
   )

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import toast from 'react-hot-toast'
 import { useNavigate, useParams } from 'react-router'
 import { Artwork } from '../components/Artwork'
 import { ConfirmModal } from '../components/ConfirmModal'
@@ -17,6 +16,7 @@ import {
   type PlaylistFormat,
   type PlaylistItem,
 } from '../ipc/playlists'
+import { showError, showSuccess } from '../notify'
 import { run } from '../run'
 import { usePlaylist } from '../usePlaylists'
 
@@ -29,9 +29,9 @@ function exportAs(id: string, format: PlaylistFormat) {
       const skipped = result.skipped
         ? ` ${plural(result.skipped, 'song')} without a file on this device were left out.`
         : ''
-      toast.success(`Saved ${plural(result.saved, 'song')} to “${result.name}”.${skipped}`)
+      showSuccess(`Saved ${plural(result.saved, 'song')} to “${result.name}”.${skipped}`)
     })
-    .catch((error: unknown) => toast.error(toAppError(error).message))
+    .catch(showError)
 }
 
 export function PlaylistView() {
@@ -46,10 +46,10 @@ export function PlaylistView() {
     return (
       <>
         <Header title="Playlist" />
-        {query.isError ? (
+        {query.error && toAppError(query.error).code === 'PLAYLIST_NOT_FOUND' ? (
           <p className="text-muted px-6">This playlist no longer exists.</p>
         ) : (
-          <ViewState error={query.error} />
+          <ViewState error={query.error} onRetry={query.refetch} />
         )}
       </>
     )
@@ -86,7 +86,7 @@ export function PlaylistView() {
       act: () => {
         playlistDelete(id)
           .then(() => void navigate('/library/playlists'))
-          .catch((error: unknown) => toast.error(toAppError(error).message))
+          .catch(showError)
       },
     },
     last: {

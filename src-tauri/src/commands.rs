@@ -108,6 +108,16 @@ pub async fn library_artists(library: State<'_, Library>) -> Result<Vec<Artist>>
 }
 
 #[tauri::command]
+pub async fn library_recent_albums(library: State<'_, Library>) -> Result<Vec<Album>> {
+    with_library(library, Library::recent_albums).await
+}
+
+#[tauri::command]
+pub async fn history_recent(player: State<'_, Player>) -> Result<Vec<Track>> {
+    with_player(player, Player::recently_played).await
+}
+
+#[tauri::command]
 pub async fn library_folder(
     library: State<'_, Library>,
     folder_id: String,

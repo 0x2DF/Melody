@@ -30,5 +30,8 @@ export function useTrackPages(query: TrackQuery) {
     )
   }, [])
 
-  return { total, trackAt, onRange, error: results.find((result) => result.error)?.error }
+  const failed = results.find((result) => result.error)
+  const retry = () => failed?.refetch()
+
+  return { total, trackAt, onRange, error: failed?.error, retry }
 }

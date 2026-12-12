@@ -17,13 +17,12 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import toast from 'react-hot-toast'
 import { IoPlay, IoReorderTwo } from 'react-icons/io5'
 import { Link, useNavigate } from 'react-router'
 import { formatDuration } from '../format'
-import { toAppError } from '../ipc/errors'
 import { queuePlay } from '../ipc/player'
 import { playlistMove, type PlaylistDetail, type PlaylistItem } from '../ipc/playlists'
+import { showError } from '../notify'
 import { run } from '../run'
 import { usePlayerStore } from '../stores/player'
 import { ActionMenu } from './ActionMenu'
@@ -80,7 +79,7 @@ function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
         className={cn(
           'group text-muted hover:bg-hover grid items-center gap-4 rounded-md px-4 text-sm',
           GRID,
-          track.availability === 'unavailable' && 'opacity-50',
+          track.availability === 'unavailable' && 'opacity-75',
         )}
       >
         <div role="cell">
@@ -214,7 +213,7 @@ export function PlaylistTable({
     client.setQueryData<PlaylistDetail>(key, { ...detail, items: arrayMove(items, from, to) })
     playlistMove(playlist.id, String(active.id), to).catch((error: unknown) => {
       client.setQueryData(key, before)
-      toast.error(toAppError(error).message)
+      showError(error)
     })
   }
 

@@ -1,4 +1,3 @@
-import toast from 'react-hot-toast'
 import { IoAdd, IoDownloadOutline } from 'react-icons/io5'
 import { useNavigate } from 'react-router'
 import { Button } from '../components/Button'
@@ -6,8 +5,8 @@ import { CardGrid, type Card } from '../components/CardGrid'
 import { Header } from '../components/Header'
 import { ViewState } from '../components/ViewState'
 import { plural } from '../format'
-import { toAppError } from '../ipc/errors'
 import { playlistImport } from '../ipc/playlists'
+import { showError, showSuccess } from '../notify'
 import { useUiStore } from '../stores/ui'
 import { usePlaylists } from '../usePlaylists'
 
@@ -15,7 +14,7 @@ function Playlists() {
   const navigate = useNavigate()
   const playlists = usePlaylists()
   const setDialog = useUiStore((state) => state.setPlaylistDialog)
-  if (!playlists.data) return <ViewState error={playlists.error} />
+  if (!playlists.data) return <ViewState error={playlists.error} onRetry={playlists.refetch} />
 
   const cards: Card[] = playlists.data.map((playlist) => ({
     id: playlist.id,
@@ -32,10 +31,10 @@ function Playlists() {
         const missing = imported.unavailable
           ? ` ${plural(imported.unavailable, 'song')} could not be found and are marked unavailable.`
           : ''
-        toast.success(`Imported ${plural(imported.imported, 'song')}.${missing}`)
+        showSuccess(`Imported ${plural(imported.imported, 'song')}.${missing}`)
         void navigate(`/playlist/${imported.playlist.id}`)
       })
-      .catch((error: unknown) => toast.error(toAppError(error).message))
+      .catch(showError)
   }
 
   return (

@@ -1,11 +1,18 @@
 //! The queue and player state in SQLite, and the play history.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::queue::{Entry, Queue};
+use super::queue::{Entry, MediaRef, Queue};
+use super::resolve;
 use crate::db::Database;
 use crate::error::Result;
-use crate::model::{QueueMode, Repeat};
+use crate::model::{QueueMode, Repeat, Track};
+
+const RECENT_PLAYS: usize = 10;
+/// Read beyond what is shown, to make up for tracks that are gone.
+const RECENT_CANDIDATES: usize = 100;
 
 /// Player state besides the queue itself.
 #[derive(Debug, Clone, Copy)]
@@ -193,6 +200,32 @@ pub(crate) fn take_snapshot(db: &Database) -> Result<Option<(Queue, u64)>> {
         let queue = serde_json::from_value(value["queue"].take()).ok()?;
         Some((queue, position_ms))
     }))
+}
+
+/// The tracks of the latest plays, newest first, each once. Tracks the library
+/// no longer holds are left out.
+pub(crate) fn recently_played(connection: &Connection) -> Result<Vec<Track>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT h.ref_json FROM (
+             SELECT max(id) AS last_id, max(played_at) AS last FROM play_history
+             GROUP BY track_key ORDER BY last DESC, last_id DESC LIMIT {RECENT_CANDIDATES}
+         ) g JOIN play_history h ON h.id = g.last_id
+         ORDER BY g.last DESC, g.last_id DESC"
+    ))?;
+    let refs: Vec<MediaRef> = statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .filter_map(|json| serde_json::from_str(&json.ok()?).ok())
+        .collect();
+    let mut seen = HashSet::new();
+    Ok(
+        resolve::resolve_refs(connection, &refs.iter().collect::<Vec<_>>())?
+            .into_iter()
+            .flatten()
+            .map(|found| found.track)
+            .filter(|track| seen.insert(track.id.clone()))
+            .take(RECENT_PLAYS)
+            .collect(),
+    )
 }
 
 pub(crate) fn add_play(db: &Database, entry: &Entry, ms_played: u64) -> Result<i64> {

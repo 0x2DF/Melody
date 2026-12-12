@@ -143,7 +143,7 @@ export function TrackTable({
               className={cn(
                 grid,
                 'group text-muted hover:bg-hover absolute inset-x-0 top-0 rounded-md text-sm',
-                track?.availability === 'unavailable' && 'opacity-50',
+                track?.availability === 'unavailable' && 'opacity-75',
               )}
               style={{ height: ROW_HEIGHT, transform: `translateY(${row.start - margin}px)` }}
             >

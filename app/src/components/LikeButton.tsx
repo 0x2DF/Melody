@@ -1,7 +1,8 @@
 import { IoHeart, IoHeartOutline } from 'react-icons/io5'
 import type { Track } from '../ipc/library'
 import { favoriteToggle } from '../ipc/playlists'
-import { run } from '../run'
+import { once } from '../once'
+import { showError } from '../notify'
 import { useFavoriteIds } from '../usePlaylists'
 import { IconButton } from './IconButton'
 
@@ -25,7 +26,7 @@ export function LikeButton({
       // A track the library no longer holds cannot be marked.
       disabled={!track.albumId}
       className={className}
-      onClick={() => run(favoriteToggle(track.id))}
+      onClick={() => once(`favorite:${track.id}`, () => favoriteToggle(track.id).catch(showError))}
     />
   )
 }

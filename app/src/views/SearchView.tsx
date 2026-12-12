@@ -18,7 +18,7 @@ function Results({ query }: { query: string }) {
   if (query === '') {
     return <p className="text-muted px-6">Search by title, artist, album or genre.</p>
   }
-  if (!results.data) return <ViewState error={results.error} />
+  if (!results.data) return <ViewState error={results.error} onRetry={results.refetch} />
   const tracks = results.data.library
   return tracks.length === 0 ? (
     <p role="status" className="text-muted px-6">

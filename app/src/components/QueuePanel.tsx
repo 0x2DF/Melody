@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IoClose, IoDesktopOutline, IoReorderTwo } from 'react-icons/io5'
 import { onCoreEvent } from '../ipc/events'
 import { queueClear, queueGet, queuePlayEntry, queueRemove, type QueueItem } from '../ipc/player'
@@ -29,6 +29,7 @@ import { Button } from './Button'
 import { cn } from './cn'
 import { IconButton } from './IconButton'
 import { sourceName } from './source'
+import { ViewState } from './ViewState'
 
 const ROW_HEIGHT = 56
 const HEADING_HEIGHT = 32
@@ -61,7 +62,7 @@ function Entry({ item, played, current }: EntryRow) {
       style={{ transform: CSS.Translate.toString(transform), transition, height: ROW_HEIGHT }}
       className={cn(
         'hover:bg-hover flex items-center gap-2 rounded-md',
-        (played || unplayable) && 'opacity-50',
+        (played || unplayable) && 'opacity-75',
       )}
     >
       <button
@@ -197,14 +198,24 @@ export function QueuePanel() {
   const queue = useQueueStore((state) => state.queue)
   const setQueueOpen = useUiStore((state) => state.setQueueOpen)
 
+  const [error, setError] = useState<unknown>(null)
+  const load = useCallback(() => {
+    queueGet().then(
+      (queue) => {
+        setError(null)
+        useQueueStore.setState({ queue })
+      },
+      (failure: unknown) => setError(failure),
+    )
+  }, [])
+
   useEffect(() => {
-    const load = () => run(queueGet().then((queue) => useQueueStore.setState({ queue })))
     const subscriptions = [onCoreEvent('queue:changed', load), onCoreEvent('library:changed', load)]
     load()
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten())
     }
-  }, [])
+  }, [load])
 
   return (
     <aside aria-label="Queue" className="flex w-80 shrink-0">
@@ -218,12 +229,14 @@ export function QueuePanel() {
           )}
           <IconButton label="Close queue" icon={IoClose} onClick={() => setQueueOpen(false)} />
         </div>
-        {queue?.entries.length === 0 ? (
+        {!queue ? (
+          <ViewState error={error} onRetry={load} />
+        ) : queue.entries.length === 0 ? (
           <p className="text-muted px-4 text-sm">
             The queue is empty. Play something, or use “Add to queue” on any track.
           </p>
         ) : (
-          queue && <Entries entries={queue.entries} currentIndex={queue.currentIndex} />
+          <Entries entries={queue.entries} currentIndex={queue.currentIndex} />
         )}
       </Box>
     </aside>

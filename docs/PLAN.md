@@ -20,7 +20,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 2 | Local library | Scan folders, browse the library, search it | 🟢 |
 | 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🟢 |
 | 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🟢 |
-| 5 | Settings & offline polish | Complete offline player | 🔴 |
+| 5 | Settings & offline polish | Complete offline player | 🟢 |
 | 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🔴 |
 | 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🔴 |
 | 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🔴 |
@@ -206,8 +206,8 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** a complete, robust offline player.
 
 - Settings view with Library (scan folder management, rescan, scan report), Playback (queue behaviour, gapless, ReplayGain), Shortcuts and Reset sections. Account, Sources, Offline cache and Recommendations sections are added in their phases.
-- Home view: recently played, recently added, Favorites and 100 Most Played shortcuts.
-- Consistent loading, empty and error states per view; toast conventions; offline indicator in the sidebar footer.
+- Home view: recently played songs, recently added albums (`files.added_at`), Favorites and 100 Most Played shortcuts.
+- Consistent loading, empty and error states per view; toast conventions; offline indicator in the sidebar footer, following the operating system's network status.
 - Keyboard reachability and accessible names for every control built so far; AA contrast check of the theme.
 - Debounce repeated actions in the Detailed Track View.
 - UI tests for stores and key components with mocked IPC.

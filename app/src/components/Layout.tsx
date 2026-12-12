@@ -53,7 +53,12 @@ export function Layout() {
           <div className="flex min-h-0 flex-1 gap-2">
             <Sidebar />
             <main className="relative min-w-0 flex-1">
-              <Box ref={setScroll} className="h-full overflow-y-auto">
+              {/* Out of reach of the keyboard while the details cover it. */}
+              <Box
+                ref={setScroll}
+                className="h-full overflow-y-auto"
+                inert={detailsOpen && Boolean(current)}
+              >
                 <ScrollContext value={scroll}>
                   <Outlet />
                 </ScrollContext>

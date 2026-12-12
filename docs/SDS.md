@@ -167,9 +167,12 @@ These tokens are derived from Melody v1.
 | Hover row | `neutral-800/50` |
 | Primary text / secondary text | `white` / `neutral-400` |
 | Accent | `green-500` (`#22c55e`) on primary buttons, active states, progress |
+| Control edge | `neutral-500` (`#737373`): input borders and slider tracks |
 | View header | Vertical gradient from an accent colour into the panel colour. Album/playlist/artist views derive the colour from the artwork; other views use `emerald-800`. |
 | Typeface | Figtree |
 | Icons | `react-icons` |
+
+Text meets 4.5:1 against its background, including the faded rows of unavailable and played tracks (75% opacity), and control edges meet 3:1. A test reads the tokens and checks these pairs.
 
 ### 4.2 Layout
 ```
@@ -217,14 +220,14 @@ const NAV: NavItem[] = [
 ### 4.4 Views
 | View | Content |
 |---|---|
-| Home | Recently played, recently added, Favorites and 100 Most Played shortcuts; for Registered users "Because you played…" and "From your sources" |
+| Home | Favorites and 100 Most Played shortcuts, the 10 songs played most recently, the 12 albums added most recently; for Registered users "Because you played…" and "From your sources" |
 | Search | One input, debounced 250 ms; grouped results (Library, Catalog sources, Preset sources, Stations) |
-| Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), the scan report and a directory tree |
+| Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree |
 | Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only |
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
-| Settings | Sections per SRS Requirement 20 |
+| Settings | Sections per SRS Requirement 20. Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
 | Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play |
 
@@ -237,7 +240,9 @@ These carry over from v1, adapted for the new data model:
 - **Track display:** `SongItem` (card), `MediaItem` (row), `LikeButton` (now Favorite), `PlayButton`.
 - **Player:** `Player` / `PlayerContent`.
 - **Hooks:** `useDebounce`.
-- **Feedback:** loading and error states per view; toasts for transient feedback.
+- **Feedback:**
+  - A view shows loading, empty and failed states inline; a failed one says why and offers "Try again".
+  - Toasts report what happened to an action when the screen does not already show it. A repeated message is shown once.
 
 New components:
 - `TrackTable` (virtualised)
@@ -249,6 +254,8 @@ New components:
 - `SimilarPane`
 - `GateSplash`
 - `ScanProgress`
+- `ScanFolders`
+- `OfflineIndicator`
 - `JamParticipantList`
 - `QrCode`
 
@@ -260,7 +267,9 @@ New components:
   - `useSessionStore`: user, tier, gates.
   - `useJamStore`: the active Jam session.
 - User actions call typed IPC commands.
-- Lists and details (library pages, search, playlists) load through TanStack Query, invalidated by core change events.
+- Lists and details (library pages, search, playlists, Home) load through TanStack Query, invalidated by core change events.
+- For actions where a second press is a slip (play/pause, shuffle, mute, Favorite, add to playlist), a burst of presses runs the action once. Next, previous, seek, volume and repeat mode act on every press.
+- While the Detailed Track View is open the view it covers is inert, and closing it returns focus to where it was.
 
 ### 4.7 Keyboard Shortcuts
 Active while the Melody window has focus and the user is not typing, in a menu or in a dialog.
@@ -281,7 +290,8 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Area | Commands | Events |
 |---|---|---|
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
-| Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `track_get(id)` | — |
+| Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `library_recent_albums`, `track_get(id)` | — |
+| History | `history_recent` | `history:changed` |
 | Search | `search(query, scopes)` (library results returned immediately; remote results as events) | `search:remote_results` |
 | Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
 | Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist(name)` | `queue:changed` |
@@ -319,6 +329,7 @@ Images do not cross IPC. The WebView loads artwork, avatars and station icons fr
 - Rescan the artwork of a folder's tracks when its folder image changes.
 - Record skipped files (corrupt, unsupported, permission denied) in a scan report. Files that declare HE-AAC are listed as unsupported.
 - Write in batches of 500 inside transactions, emitting progress events.
+- Date each file when it first enters the library (`added_at`), one time for everything a scan adds. A change to the file, or a move, keeps the date. Recently added orders albums by their latest such date, then by file modification time.
 
 **Rules:**
 - The scanner opens files read-only and never writes to scan folders.
@@ -451,7 +462,7 @@ The engine runs entirely in the Rust core, which provides:
   - Unplayable entries (unavailable or locked, or a load error) are skipped with a toast.
   - After 10 consecutive failures, playback stops.
 - **Saving:** playback position is saved every 5 s and on pause or exit, then restored paused on startup. Volume and mute are saved with it. The audio output opens on the first play.
-- **History:** a play is recorded once 50% of the track or 4 minutes have been heard (time skipped over does not count).
+- **History:** a play is recorded once 50% of the track or 4 minutes have been heard (time skipped over does not count), and announced with `history:changed`. Recently played lists each track once, newest play first, leaving out those the library no longer holds.
 - **Limit:** 10,000 entries.
 - **Modes:**
   - **Radio** suspends the queue: the current index and position are kept, and playing from the queue resumes it.
@@ -825,7 +836,7 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 | Table | Columns (abridged) |
 |---|---|
 | `scan_folders` | `id, folder_ref, canonical_path, display_name, added_at, reachable, last_scan_at` |
-| `files` | `id, folder_id, rel_path, canonical_path, size, mtime, cover_stamp, status(present/removed/unavailable), indexed_at` |
+| `files` | `id, folder_id, rel_path, canonical_path, size, mtime, cover_stamp, status(present/removed/unavailable), indexed_at, added_at` |
 | `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
 | `tracks_fts` | FTS5 over `tracks` (external content, keyed by `pk`, kept in step by triggers) |
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
@@ -1019,7 +1030,7 @@ interface AppError {
 | Jam | Host unreachable, transfer failed, file too large | Specific message ("Join from the same Wi-Fi"); entry marked failed |
 | Auth | Bad credentials, expired session | Message from Supabase; on a rejected refresh fall back to Unregistered features with a sign-in prompt; when unreachable, apply §6.14 Offline |
 
-- Transient failures appear as toasts. View-level failures render inline empty or error states, like the v1 `error.tsx` pattern. A persistent offline indicator appears in the sidebar footer.
+- Transient failures appear as toasts. View-level failures render inline empty or error states, like the v1 `error.tsx` pattern. A persistent offline indicator appears in the sidebar footer while the operating system reports no network connection.
 - The core logs to a rotating file at `<app_data>/logs`. Logs carry no tokens or credentials.
 
 ---

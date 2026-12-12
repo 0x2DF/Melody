@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // The theme's contrast is tested from its source.
+    css: { include: /theme\.css/ },
   },
 })

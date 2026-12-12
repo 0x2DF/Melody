@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router'
 import { plural } from '../format'
-import { toAppError } from '../ipc/errors'
 import {
   playlistAdd,
   playlistCreate,
@@ -10,6 +8,7 @@ import {
   queueSaveAsPlaylist,
   type Playlist,
 } from '../ipc/playlists'
+import { showError, showSuccess } from '../notify'
 import { useUiStore, type PlaylistDialog } from '../stores/ui'
 import { Button } from './Button'
 import { Input } from './Input'
@@ -34,7 +33,7 @@ function Form({
     if (busy) return
     setBusy(true)
     onSubmit(name, description)
-      .catch((error: unknown) => toast.error(toAppError(error).message))
+      .catch(showError)
       .finally(() => setBusy(false))
   }
   return (
@@ -70,7 +69,7 @@ function CreateForm({ dialog, close }: { dialog: PlaylistDialog; close: () => vo
   const create = async (name: string, description: string) => {
     if (dialog.fromQueue) {
       const saved = await queueSaveAsPlaylist(name)
-      toast.success(`Saved the queue as “${saved.name}”.`)
+      showSuccess(`Saved the queue as “${saved.name}”.`)
       close()
       return
     }
@@ -83,9 +82,9 @@ function CreateForm({ dialog, close }: { dialog: PlaylistDialog; close: () => vo
     // The playlist exists even if its first tracks cannot be added.
     try {
       const count = await playlistAdd(playlist.id, dialog.scope)
-      toast.success(`Added ${plural(count, 'song')} to “${playlist.name}”.`)
+      showSuccess(`Added ${plural(count, 'song')} to “${playlist.name}”.`)
     } catch (error) {
-      toast.error(toAppError(error).message)
+      showError(error)
     }
   }
   return (

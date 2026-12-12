@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { forgetPresses } from '../once'
 import { usePlayerStore } from '../stores/player'
 import { useQueueStore } from '../stores/queue'
 import { useScanStore } from '../stores/scan'
@@ -24,6 +25,7 @@ HTMLElement.prototype.scrollTo = (() => Promise.resolve()) as typeof HTMLElement
 
 afterEach(() => {
   cleanup()
+  forgetPresses()
   useScanStore.setState(useScanStore.getInitialState())
   useUiStore.setState(useUiStore.getInitialState())
   usePlayerStore.setState(usePlayerStore.getInitialState())

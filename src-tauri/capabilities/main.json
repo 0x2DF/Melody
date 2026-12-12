@@ -17,6 +17,8 @@
     "allow-library-tracks",
     "allow-library-albums",
     "allow-library-artists",
+    "allow-library-recent-albums",
+    "allow-history-recent",
     "allow-library-folder",
     "allow-track-get",
     "allow-search",

@@ -1,0 +1,262 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createMockTransport,
+  mockFolder,
+  mockItem,
+  mockPlayer,
+  mockPlaylist,
+  mockTrack,
+  type MockLibrary,
+} from '../ipc/mock'
+import { setTransport } from '../ipc/transport'
+import { createQueryClient } from '../queryClient'
+import { routes, VIEWS } from '../routes'
+
+const one = mockTrack('1', { title: 'So What' })
+const album = {
+  id: 'album',
+  name: 'Kind of Blue',
+  artist: 'Miles Davis',
+  artistId: 'artist',
+  trackCount: 1,
+  durationMs: 65_000,
+}
+
+const base = (): Partial<MockLibrary> => ({
+  folders: [mockFolder('Music')],
+  tracks: [one],
+  albums: [album],
+  recentAlbums: [album],
+  recentPlays: [one],
+  artists: [{ id: 'artist', name: 'Miles Davis', albumCount: 1, trackCount: 1 }],
+  playlists: [
+    mockPlaylist('favorites', { kind: 'favorites', name: 'Favorites', entryCount: 2 }),
+    mockPlaylist('most_played', { kind: 'most_played', name: '100 Most Played' }),
+    mockPlaylist('mine', { name: 'Road trip', entryCount: 1 }),
+  ],
+  entries: { mine: [mockItem(one)] },
+  report: [{ path: 'C:/Music/bad.mp3', reason: 'Could not be read', at: 1 }],
+})
+
+const playing = (): Partial<MockLibrary> => {
+  const current = { entryId: 'e1', track: one }
+  return {
+    ...base(),
+    player: mockPlayer({ status: 'paused', current, durationMs: 65_000 }),
+    queue: { entries: [current], currentIndex: 0, shuffle: false, repeat: 'off', mode: 'queue' },
+  }
+}
+
+function renderAt(path: string, library: Partial<MockLibrary> = base()) {
+  const core = createMockTransport(library)
+  setTransport(core.transport)
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { core, router }
+}
+
+const calls = (core: ReturnType<typeof createMockTransport>, name: string) =>
+  core.calls.filter(({ command }) => command === name)
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('home', () => {
+  it('shows the shortcuts, recent plays and recent albums', async () => {
+    renderAt('/')
+
+    const shortcuts = await screen.findByRole('list', { name: 'Shortcuts' })
+    expect(within(shortcuts).getByRole('link', { name: /Favorites/ })).toHaveAttribute(
+      'href',
+      '/playlist/favorites',
+    )
+    expect(within(shortcuts).getByRole('link', { name: /100 Most Played/ })).toBeInTheDocument()
+    expect(within(shortcuts).queryByRole('link', { name: /Road trip/ })).not.toBeInTheDocument()
+
+    const played = await screen.findByRole('table', { name: 'Recently played' })
+    expect(within(played).getByText('So What')).toBeInTheDocument()
+    const added = await screen.findByRole('list', { name: 'Recently added albums' })
+    expect(within(added).getByRole('link', { name: /Kind of Blue/ })).toBeInTheDocument()
+  })
+
+  it('says so while there is nothing recent', async () => {
+    renderAt('/', { ...base(), recentAlbums: [], recentPlays: [] })
+
+    expect(await screen.findByText('Songs you listen to show up here.')).toBeInTheDocument()
+    expect(screen.getByText('Music found in your folders shows up here.')).toBeInTheDocument()
+  })
+
+  it('follows the history as plays are recorded', async () => {
+    const { core } = renderAt('/', { ...base(), recentPlays: [] })
+    await screen.findByText('Songs you listen to show up here.')
+
+    core.library.recentPlays = [one]
+    act(() => core.emit('history:changed', null))
+
+    expect(await screen.findByRole('table', { name: 'Recently played' })).toBeInTheDocument()
+  })
+})
+
+describe('settings', () => {
+  it('changes how playback behaves', async () => {
+    const { core } = renderAt('/settings')
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'Add to the queue' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Gapless playback' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Volume normalisation' }))
+
+    expect(calls(core, 'settings_set').map(({ args }) => args)).toEqual([
+      { key: 'playback.queueBehaviour', value: 'add' },
+      { key: 'playback.gapless', value: false },
+      { key: 'playback.replayGain', value: true },
+    ])
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Gapless playback' })).not.toBeChecked(),
+    )
+  })
+
+  it('manages the scan folders and lists the shortcuts', async () => {
+    const { core } = renderAt('/settings')
+
+    const library = await screen.findByRole('region', { name: 'Library settings' })
+    await userEvent.click(await within(library).findByRole('button', { name: 'Rescan' }))
+    expect(calls(core, 'scan_start')).toHaveLength(1)
+    expect(within(library).getByRole('link', { name: 'Scan report' })).toBeInTheDocument()
+    expect(within(library).getByRole('button', { name: 'Remove Music' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Play or pause' })).toBeInTheDocument()
+  })
+
+  it('resets only once confirmed', async () => {
+    const { core } = renderAt('/settings')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset settings' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(calls(core, 'settings_reset')).toHaveLength(0)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset settings' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(calls(core, 'settings_reset')).toHaveLength(1)
+    expect(await screen.findByText('Settings were reset.')).toBeInTheDocument()
+  })
+})
+
+describe('offline indicator', () => {
+  it('appears while the system reports no network', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    renderAt('/')
+    expect(screen.queryByText('Offline')).not.toBeInTheDocument()
+
+    online.mockReturnValue(false)
+    act(() => void window.dispatchEvent(new Event('offline')))
+    expect(screen.getByText('Offline')).toBeInTheDocument()
+
+    online.mockReturnValue(true)
+    act(() => void window.dispatchEvent(new Event('online')))
+    expect(screen.queryByText('Offline')).not.toBeInTheDocument()
+  })
+})
+
+describe('a view that fails to load', () => {
+  it('says why and can be tried again', async () => {
+    const core = createMockTransport(base())
+    let failing = true
+    setTransport({
+      ...core.transport,
+      invoke: <T,>(command: string, args?: Record<string, unknown>) =>
+        failing && command === 'library_artists'
+          ? Promise.reject({ code: 'DB_ERROR', message: 'The database is busy.' })
+          : core.transport.invoke<T>(command, args),
+    })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: ['/library/artists'] })}
+        />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('The database is busy.')
+
+    failing = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('link', { name: /Miles Davis/ })).toBeInTheDocument()
+  })
+})
+
+describe('the detailed track view', () => {
+  const open = async () => {
+    const rendered = renderAt('/settings', playing())
+    await userEvent.click(await screen.findByRole('button', { name: 'Show now playing' }))
+    const view = screen.getByRole('region', { name: 'Now playing' })
+    return { ...rendered, view }
+  }
+
+  it('runs an action once for a burst of clicks', async () => {
+    const { core, view } = await open()
+
+    await userEvent.dblClick(within(view).getByRole('button', { name: 'Play' }))
+    await userEvent.dblClick(within(view).getByRole('button', { name: 'Favorite' }))
+    await userEvent.dblClick(within(view).getByRole('button', { name: 'Shuffle' }))
+
+    expect(calls(core, 'toggle')).toHaveLength(1)
+    expect(calls(core, 'favorite_toggle')).toHaveLength(1)
+    expect(calls(core, 'set_shuffle')).toHaveLength(1)
+  })
+
+  it('counts every press of next and previous', async () => {
+    const { core, view } = await open()
+
+    await userEvent.dblClick(within(view).getByRole('button', { name: 'Next' }))
+    await userEvent.dblClick(within(view).getByRole('button', { name: 'Previous' }))
+
+    expect(calls(core, 'next')).toHaveLength(2)
+    expect(calls(core, 'previous')).toHaveLength(2)
+  })
+
+  it('keeps the keyboard out of the view it covers, and returns to where it was', async () => {
+    const { view } = await open()
+    const covered = screen.getByRole('heading', { level: 1, name: 'Settings', hidden: true })
+    expect(covered.closest('[inert]')).not.toBeNull()
+
+    await userEvent.click(within(view).getByRole('button', { name: 'Back' }))
+
+    expect(covered.closest('[inert]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show now playing' })).toHaveFocus()
+  })
+})
+
+describe('accessible names', () => {
+  const unnamed = () =>
+    [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, [role="slider"]')]
+      .filter((control) => {
+        const labelled =
+          control.getAttribute('aria-label') ||
+          control.textContent?.trim() ||
+          (control as HTMLInputElement).labels?.[0]?.textContent?.trim()
+        return !labelled
+      })
+      .map((control) => control.outerHTML)
+
+  it.each(VIEWS)('name every control on $title', async ({ path }) => {
+    renderAt(path.replace(':id', path.startsWith('/playlist') ? 'mine' : 'album'), playing())
+    await screen.findByRole('region', { name: 'Player' })
+    await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument())
+
+    expect(unnamed()).toEqual([])
+  })
+
+  it('name every control in the queue and the detailed view', async () => {
+    renderAt('/', playing())
+    await userEvent.click(await screen.findByRole('button', { name: 'Queue' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Show now playing' }))
+    await screen.findByText('Lyrics not available')
+
+    expect(unnamed()).toEqual([])
+  })
+})

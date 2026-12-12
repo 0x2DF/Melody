@@ -23,6 +23,8 @@ import {
   type PlayerState,
   type Repeat,
 } from '../ipc/player'
+import { showError } from '../notify'
+import { once } from '../once'
 import { run } from '../run'
 import { usePlayerStore } from '../stores/player'
 import { IconButton } from './IconButton'
@@ -43,13 +45,13 @@ export function TransportControls({ player }: { player: PlayerState }) {
         label="Shuffle"
         icon={IoShuffle}
         pressed={player.shuffle}
-        onClick={() => run(setShuffle(!player.shuffle))}
+        onClick={() => once('shuffle', () => setShuffle(!player.shuffle).catch(showError))}
       />
       <IconButton label="Previous" icon={IoPlaySkipBack} onClick={() => run(previous())} />
       <IconButton
         label={playing ? 'Pause' : 'Play'}
         icon={playing ? IoPause : IoPlay}
-        onClick={() => run(toggle())}
+        onClick={() => once('toggle', () => toggle().catch(showError))}
         className="bg-fg text-window hover:text-window hover:opacity-80"
       />
       <IconButton label="Next" icon={IoPlaySkipForward} onClick={() => run(next())} />
@@ -101,7 +103,7 @@ export function VolumeControl({ player }: { player: PlayerState }) {
       <IconButton
         label={player.muted ? 'Unmute' : 'Mute'}
         icon={volume === 0 ? IoVolumeMute : IoVolumeHigh}
-        onClick={() => run(setMuted(!player.muted))}
+        onClick={() => once('mute', () => setMuted(!player.muted).catch(showError))}
       />
       <div className="w-24">
         <Slider

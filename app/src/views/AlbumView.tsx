@@ -10,9 +10,9 @@ import { useTrackPages } from '../hooks/useTrackPages'
 import { useAlbums } from '../useLibrary'
 
 function AlbumTracks({ albumId }: { albumId: string }) {
-  const { total, trackAt, onRange, error } = useTrackPages({ albumId, sort: 'album' })
+  const { total, trackAt, onRange, error, retry } = useTrackPages({ albumId, sort: 'album' })
   return total === undefined ? (
-    <ViewState error={error} />
+    <ViewState error={error} onRetry={retry} />
   ) : (
     <TrackTable
       label="Tracks"
@@ -48,7 +48,9 @@ export function AlbumView() {
         )}
       </Header>
       <LibraryPage>
-        {albums.data && !album ? (
+        {!albums.data ? (
+          <ViewState error={albums.error} onRetry={albums.refetch} />
+        ) : !album ? (
           <p className="text-muted px-6">This album is no longer in your library.</p>
         ) : (
           <>

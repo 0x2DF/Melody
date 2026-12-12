@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import toast from 'react-hot-toast'
 import { onCoreEvent } from './ipc/events'
 import { playerGet } from './ipc/player'
+import { showError } from './notify'
 import { run } from './run'
 import { setPlayer, usePlayerStore } from './stores/player'
 import { useScanStore } from './stores/scan'
@@ -19,7 +19,7 @@ export function useCoreEvents() {
       onCoreEvent('player:position', ({ positionMs, durationMs }) =>
         usePlayerStore.setState({ positionMs, durationMs }),
       ),
-      onCoreEvent('player:error', (error) => toast.error(error.message)),
+      onCoreEvent('player:error', showError),
       onCoreEvent('settings:changed', (settings) => client.setQueryData(['settings'], settings)),
       onCoreEvent('scan:progress', (progress) => useScanStore.setState({ progress })),
       onCoreEvent('scan:finished', () => {
@@ -27,9 +27,11 @@ export function useCoreEvents() {
         invalidate('folders', 'scan-report')
       }),
       onCoreEvent('playlists:changed', () => invalidate('playlists')),
+      // Recent plays and 100 Most Played both come from the history.
+      onCoreEvent('history:changed', () => invalidate('history', 'playlists')),
       onCoreEvent('library:changed', () => {
         // Playlist entries and lyrics are found through the library.
-        invalidate('library', 'search', 'folders', 'playlists', 'lyrics')
+        invalidate('library', 'search', 'folders', 'playlists', 'lyrics', 'history')
         // The current track may have become available or unavailable.
         loadPlayer()
       }),

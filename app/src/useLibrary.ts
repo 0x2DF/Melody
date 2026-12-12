@@ -1,16 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import toast from 'react-hot-toast'
-import { toAppError } from './ipc/errors'
 import {
   foldersAdd,
   foldersList,
   foldersRemove,
+  historyRecent,
   libraryAlbums,
   libraryArtists,
   libraryFolder,
+  libraryRecentAlbums,
   scanStart,
   type AlbumQuery,
 } from './ipc/library'
+import { showError } from './notify'
 
 // Every library query is invalidated by the core's `library:changed`.
 export const useFolders = () => useQuery({ queryKey: ['folders'], queryFn: foldersList })
@@ -28,8 +29,11 @@ export const useFolderListing = (folderId: string, path: string, enabled = true)
     enabled,
   })
 
-const onError = (error: unknown) => toast.error(toAppError(error).message)
+export const useRecentAlbums = () =>
+  useQuery({ queryKey: ['library', 'recent-albums'], queryFn: libraryRecentAlbums })
 
-export const useAddFolder = () => useMutation({ mutationFn: foldersAdd, onError })
-export const useRemoveFolder = () => useMutation({ mutationFn: foldersRemove, onError })
-export const useRescan = () => useMutation({ mutationFn: scanStart, onError })
+export const useRecentPlays = () => useQuery({ queryKey: ['history'], queryFn: historyRecent })
+
+export const useAddFolder = () => useMutation({ mutationFn: foldersAdd, onError: showError })
+export const useRemoveFolder = () => useMutation({ mutationFn: foldersRemove, onError: showError })
+export const useRescan = () => useMutation({ mutationFn: scanStart, onError: showError })

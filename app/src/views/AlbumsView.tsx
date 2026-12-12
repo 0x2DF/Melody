@@ -21,7 +21,7 @@ function Albums() {
   const albums = useAlbums()
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState<keyof typeof SORTS>('name')
-  if (!albums.data) return <ViewState error={albums.error} />
+  if (!albums.data) return <ViewState error={albums.error} onRetry={albums.refetch} />
 
   const words = fold(filter).split(/\s+/)
   const shown = albums.data.filter((album) => {
@@ -56,6 +56,11 @@ function Albums() {
         <p className="text-muted flex-1 text-sm">{plural(ordered.length, 'album')}</p>
         <ScopeActions scope={{ kind: 'library', query: {} }} shuffleLabel="Shuffle all" />
       </div>
+      {ordered.length === 0 && (
+        <p className="text-muted px-6">
+          {filter ? `No albums match “${filter}”.` : 'No albums yet.'}
+        </p>
+      )}
       <CardGrid label="Albums" cards={ordered.map(albumCard)} />
     </>
   )

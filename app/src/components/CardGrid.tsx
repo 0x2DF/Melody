@@ -22,6 +22,29 @@ export interface Card {
   scope: PlayScope
 }
 
+/** One linked card, as a list item. */
+export function CardItem({ card, kind = 'album' }: { card: Card; kind?: 'album' | 'artist' }) {
+  return (
+    <div role="listitem" className="group relative">
+      <Link to={card.to} className="hover:bg-hover block rounded-md p-3">
+        <Artwork id={card.artworkId} size={300} kind={kind} className="w-full" />
+        <p className="mt-2 truncate font-semibold" title={card.title}>
+          {card.title}
+        </p>
+        <p className="text-muted truncate text-sm">{card.subtitle}</p>
+      </Link>
+      <ActionMenu
+        label={`Options for ${card.title}`}
+        className="bg-window/80 absolute top-4 right-4 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+        actions={[
+          { label: 'Play', onSelect: () => run(queuePlay(card.scope)) },
+          ...queueActions(card.scope),
+        ]}
+      />
+    </div>
+  )
+}
+
 /** A grid of linked cards, virtualised by row. */
 export function CardGrid({
   label,
@@ -74,23 +97,7 @@ export function CardGrid({
             }}
           >
             {cards.slice(row.index * columns, (row.index + 1) * columns).map((card) => (
-              <div role="listitem" key={card.id} className="group relative">
-                <Link to={card.to} className="hover:bg-hover block rounded-md p-3">
-                  <Artwork id={card.artworkId} size={300} kind={kind} className="w-full" />
-                  <p className="mt-2 truncate font-semibold" title={card.title}>
-                    {card.title}
-                  </p>
-                  <p className="text-muted truncate text-sm">{card.subtitle}</p>
-                </Link>
-                <ActionMenu
-                  label={`Options for ${card.title}`}
-                  className="bg-window/80 absolute top-4 right-4 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                  actions={[
-                    { label: 'Play', onSelect: () => run(queuePlay(card.scope)) },
-                    ...queueActions(card.scope),
-                  ]}
-                />
-              </div>
+              <CardItem key={card.id} card={card} kind={kind} />
             ))}
           </div>
         ))}

@@ -12,6 +12,8 @@
   --melody-accent: #22c55e;
   --melody-on-accent: #000000;
   --melody-danger: #f87171;
+  /* The edge of a control, where it has nothing else to show where it is. */
+  --melody-control: #737373;
   --melody-header: #065f46;
   --melody-radius-panel: 0.5rem;
   --melody-font: 'Figtree Variable', system-ui, sans-serif;
@@ -28,6 +30,7 @@
   --color-accent: var(--melody-accent);
   --color-on-accent: var(--melody-on-accent);
   --color-danger: var(--melody-danger);
+  --color-control: var(--melody-control);
   --color-header: var(--melody-header);
   --radius-panel: var(--melody-radius-panel);
   --font-sans: var(--melody-font);
