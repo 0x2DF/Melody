@@ -49,6 +49,13 @@ pnpm dev
 Confirmation and sign-in emails are caught at http://127.0.0.1:54324; open their links on this
 computer. Change a tier or a gate in Studio at http://127.0.0.1:54323.
 
+To stop the stack, run the command below. Your local accounts and data are kept. Stopping the
+containers in Docker Desktop is not enough, because they start again.
+
+```
+pnpm db:stop
+```
+
 Backend checks, which CI does not run: `pnpm test:db` (pgTAP), `pnpm test:functions` (Deno) and
 `pnpm test:stack` (the app's account flow against the stack). After changing the schema, run
 `pnpm db:types` and commit the output.
