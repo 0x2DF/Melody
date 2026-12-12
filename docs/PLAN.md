@@ -22,7 +22,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🟢 | |
 | 5 | Settings & offline polish | Complete offline player | 🟢 | |
 | 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🟡 | [What is left](#remaining-in-phase-6) |
-| 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🔴 | |
+| 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🟡 | [What is left](#remaining-in-phase-7) |
 | 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🔴 | |
 | 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill | 🔴 | |
 | 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming | 🔴 | |
@@ -260,11 +260,11 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 **Goal:** stream from sources the user controls, and keep tracks offline.
 
 ### Sources (core)
-- Migration: `sources`, `source_tracks`, the source columns of `tracks`, and `offline_cache`.
-- `CatalogAdapter` trait and source registry; `sources` and `source_tracks` mirroring into `tracks` and the FTS index.
+- Migration: `sources`, `source_tracks`, the source columns of `tracks`, `offline_cache` and `offline_pins`.
+- Source registry; mirroring what each source lists into `tracks`, `source_tracks` and the FTS index.
 - Fetch rules (SDS §6.3): scheme validation, credentials only to the source origin, resolved-address checks on every request and redirect; size and entry limits.
 - Manifest adapter: schema validation, parts, relative/absolute URL resolution, conditional GET, auth (basic, bearer, custom headers), partial-invalid reporting.
-- Subsonic adapter: full index via `getArtists`/`getAlbum` or paged `search3`, incremental refresh, token+salt or API-key auth, `stream`, `getLyricsBySongId`.
+- Subsonic adapter: full index via paged `search3` or `getArtists`/`getAlbum`, incremental refresh, token+salt or API-key auth, `stream`.
 - Credentials in `SecretStore` under `melody/source/{id}`.
 - Refresh on startup (staggered), on demand and every 6 hours; status tracking.
 
@@ -283,14 +283,20 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### UI
 - Settings → Sources: add (manifest or Subsonic) with the rights notice, edit, remove, refresh, status badges.
 - Source tracks in library views and search, with `SourceBadge`.
-- Manifest generation dialog.
+- Manifest generation dialog, from the Folders view.
 - Settings → Offline cache: location, size limit, clear; "Available offline" toggles and cache indicators.
-- Catalog and preset entries shown disabled when signed out.
+- When signed out, library views and search leave out source tracks, and catalog entries in playlists and the queue are locked.
 
 ### Tests
 - `wiremock` fakes of manifest hosts and Subsonic: pagination, auth failures, malformed data. HTTP reader ranges, ignored ranges, stalls and errors. Fetch rules. Manifest generate/parse round trip, including names with `#`, `?` and `%`.
 
 **Done when:** a manifest generated from one machine's folder, hosted by the user, plays on another machine; a Subsonic server browses and streams; pinned tracks play with the network off.
+
+### Remaining in Phase 7
+Checks by hand in the running app:
+- A generated manifest, hosted, plays on another machine.
+- A real Subsonic server browses and streams.
+- Pinned tracks play with the network off.
 
 ---
 

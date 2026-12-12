@@ -291,6 +291,8 @@ The same views adapt to a phone layout:
 4. Sources SHALL be refreshed on startup and on demand; the system SHALL show each source's status (online, unreachable, auth failed, invalid).
 5. Catalog tracks SHALL stream directly from the source to the device.
 6. The user is responsible for the content and rights of sources they add. The system SHALL state this when a source is added.
+7. An album held both in the library and in a source SHALL be listed once, with each copy marked by its source.
+8. WHILE the user is signed out, library views, search and shuffle-all SHALL show local tracks only.
 
 **Edge Cases:**
 - IF a source is unreachable THEN its tracks SHALL remain listed, marked unavailable, unless cached offline.
@@ -320,6 +322,9 @@ The same views adapt to a phone layout:
 3. The cache SHALL respect a configurable size limit, evicting least-recently-played unpinned items first.
 4. Offline-marked items SHALL be pinned and never evicted automatically.
 5. Cached tracks SHALL play without network access.
+6. The size limit SHALL default to 5 GB, with choices of 1, 5, 10, 25 and 50 GB and no limit.
+7. A track that streams in full SHALL be kept in the cache by default; the user can turn this off.
+8. WHEN the user changes the cache location THEN the system SHALL move the cached files there.
 
 **Edge Cases:**
 - IF the size limit prevents caching a pinned item THEN the system SHALL notify the user and leave it uncached.
@@ -492,7 +497,7 @@ The same views adapt to a phone layout:
    - **Library:** scan folders, rescan, scan report.
    - **Playback:** queue behaviour (replace or add), gapless, volume normalisation (ReplayGain).
    - **Sources:** catalog sources and preset source visibility. Registered only.
-   - **Offline cache:** location, size limit, clear. Registered only.
+   - **Offline cache:** location, size limit, keep what is played, clear. Registered only.
    - **Recommendations:** on/off. Registered only.
    - **Account:** profile, sign out, delete account.
    - **Shortcuts:** keyboard shortcuts.

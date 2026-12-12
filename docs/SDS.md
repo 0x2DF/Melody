@@ -216,6 +216,7 @@ const NAV: NavItem[] = [
 - The UI reads the feature → minimum-tier map (§8.2) at startup and caches it.
 - A single `useAccess(feature)` hook decides whether a control is enabled or shows the sign-in splash.
 - The core decides whether a track can play, from tier, availability and source status, and reports it as `Track.availability`. The same rule applies to play actions from the UI, media keys and queue advance.
+- While `catalog_sources` is not allowed, library views, search and shuffle-all leave out source tracks. Playlist and queue entries stay listed as locked, cached copies included.
 
 ### 4.4 Views
 | View | Content |
@@ -298,9 +299,9 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist(name)` | `queue:changed` |
 | Playlists | `playlists_list`, `playlist_get(id)`, `playlist_create(name, description?)`, `playlist_update(id, name?, description?)`, `playlist_delete(id)`, `playlist_add(id, scope)`, `playlist_remove(id, entryIds)`, `playlist_move(id, entryId, toIndex)`, `playlist_export(id, format)`, `playlist_import`, `favorite_toggle(trackId)` | `playlists:changed` |
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
-| Sources | `sources_list`, `source_add`, `source_update`, `source_remove`, `source_refresh`, `presets_list`, `preset_toggle` | `sources:status` |
-| Manifest | `manifest_generate(folder, outDir, baseUrl?)` | `manifest:progress` |
-| Offline cache | `cache_pin(refs)`, `cache_unpin(refs)`, `cache_status`, `cache_clear`, `cache_configure` | `cache:changed` |
+| Sources | `sources_list`, `source_add(source)`, `source_update(id, change)`, `source_remove(id)`, `source_refresh(id)`, `presets_list`, `preset_toggle` | `sources:status` |
+| Manifest | `manifest_generate(folderId, path, baseUrl?, artwork)`; the output folder is chosen in the system picker | `manifest:progress` |
+| Offline cache | `cache_pin(refs)`, `cache_unpin(refs)`, `cache_status`, `cache_clear`, `cache_set_location(reset)`; `settings_set` refuses `cache.location`, so the UI never names a path | `cache:changed`, `cache:error` |
 | Lyrics | `lyrics_get(trackId)` | — |
 | Radio | `radio_search(filters)`, `radio_play(stationId)`, `radio_favorites`, `radio_favorite_toggle` | `radio:metadata` |
 | Jam | `jam_start`, `jam_end`, `jam_join(code)`, `jam_leave`, `jam_add(ref)`, `jam_remove(entryId)`, `jam_move`, `jam_kick(userId)`, `jam_host_library(query)` | `jam:state`, `jam:transfer`, `jam:ended` |
@@ -359,23 +360,12 @@ If present, the MusicBrainz recording ID (`mbid`) from tags or the source is sto
 
 ### 6.3 Catalog Sources
 **Adapter interface:**
-```rust
-#[async_trait]
-trait CatalogAdapter: Send + Sync {
-    fn kind(&self) -> SourceKind;                       // Manifest | Subsonic | Jamendo | InternetArchive
-    async fn refresh(&self, since: Option<SyncToken>) -> Result<SourceDelta>; // full or incremental track list
-    async fn search(&self, q: &str, limit: u32) -> Result<Vec<RemoteTrack>>;  // live search (presets, Subsonic)
-    async fn stream(&self, item: &ItemId, range: Option<Range<u64>>) -> Result<StreamHandle>;
-    async fn artwork(&self, item: &ItemId) -> Result<Option<Bytes>>;
-    async fn lyrics(&self, item: &ItemId) -> Result<Option<Lyrics>>;
-    fn shareable_url(&self, item: &ItemId) -> Option<Url>;  // Some only when playable without credentials
-}
-```
+Each kind of source has an adapter in `melody-core::sources`. The indexed kinds (manifest, Subsonic) read their whole catalog, or what is new in it, into a listing that is mirrored into the index. Preset sources are queried live.
 
 | Adapter | Indexing | Streaming | Auth |
 |---|---|---|---|
 | Manifest | Fetch the manifest (and its parts); conditional GET with ETag / Last-Modified | Direct HTTP(S) with range requests | none, basic, bearer, or custom headers |
-| Subsonic (OpenSubsonic) | `getArtists` / `getAlbum`, or paged `search3`, for the full index; `getAlbumList2?type=newest` for refresh | `stream` | token + salt, or the OpenSubsonic API-key extension |
+| Subsonic (OpenSubsonic) | Paged `search3` with an empty query, or else a walk of `getArtists` / `getArtist` / `getAlbum`; `getAlbumList2?type=newest` for what is new, with a full reread after 24 hours | `stream?format=raw` | token + salt, or the OpenSubsonic API-key extension |
 | Jamendo (preset) | Not mirrored; live `search` and popularity listings | Provider stream URL | Public client ID from preset config |
 | Internet Archive (preset) | Not mirrored; live advanced search over audio collections | Item file URL | none |
 
@@ -384,22 +374,28 @@ trait CatalogAdapter: Send + Sync {
 - Preset sources are queried live. Results seen in the last 30 days are cached for display and matching.
 - All network access goes through the Rust core. Credentials never enter the WebView.
 - Secrets are stored under the key `melody/source/{source_id}`.
-- Status (`online`, `unreachable`, `auth_failed`, `invalid`) is updated on each refresh and stream failure.
+- A source track's id is `sha1(source_id, item_id)`. It shares the library's album and artist identity, so an album held both ways is listed once, with each copy marked by its source.
+- A track a source no longer lists is removed, unless a copy is cached.
+- One cover per album is fetched into the artwork cache, 4 at a time.
+- Status (`online`, `unreachable`, `auth_failed`, `invalid`) is updated on each refresh, and on a stream that fails because the source is unreachable, refuses the sign-in or answers with a server error. `refreshing` is reported while a source is being read. A source's `message` says why it is not online, or what a refresh had to skip.
+- Changing a source's address to another origin without giving new credentials deletes the stored ones.
 - Allowed URL schemes: `https`, or `http` only to RFC 1918, link-local or loopback addresses.
 - Fetch rules, applied to every URL taken from a manifest, source or Jam peer, and to every redirect:
   - Credentials and custom headers are sent only to the origin (scheme, host and port) of the configured source URL.
   - Addresses are checked after DNS resolution, and the connection uses the checked address.
   - Private, link-local and loopback addresses are allowed only when the configured source URL is itself on one.
-- `shareable_url` returns a URL only when it needs no credentials and resolves to a public address. Otherwise a Jam guest uploads the file.
+- System proxies are not used, since a proxy resolves names past these checks. At most 5 redirects are followed.
+- A source track's URL is shared with a Jam only when it needs no credentials and resolves to a public address. Otherwise the guest uploads the file.
 - Each manifest is limited to 200,000 entries and 50 MB per part.
-- Refresh runs on startup (staggered), on demand, and every 6 hours while the app runs.
+- Refresh runs on startup (staggered), on demand, after a source is added or changed, and every 6 hours while the app runs, only while `catalog_sources` is allowed.
 
 ### 6.4 Manifest Generator
-1. The user picks a folder under a scan folder, an output directory and an optional base URL.
-2. The generator reads tracks from the index; it does not reparse files.
-3. Optionally, it extracts artwork into `<out>/.melody/art/<hash>.jpg`.
-4. It writes `<out>/melody-manifest.json` (§9), with URLs relative to the manifest location, or absolute when a base URL is given. Each path segment is percent-encoded. Above 20,000 tracks it splits the manifest into parts.
-5. No file is copied, moved or sent anywhere. Publishing is up to the user.
+1. The user picks a folder of the library (a scan folder or one inside it), an optional base URL and, in the system picker, an output directory.
+2. The generator reads tracks from the index; it does not reparse files. A sidecar `.lrc` is listed as the track's lyrics.
+3. Optionally, it copies each cover from the artwork cache to `<out>/.melody/art/<hash>.jpg`.
+4. It writes `<out>/melody-manifest.json` (§9). Without a base URL, addresses are relative to the manifest, which therefore has to be on the same drive or share as the music. With one, track and lyrics addresses are the base URL plus the path within the chosen folder. Each path segment is percent-encoded.
+5. Above 20,000 tracks it splits the manifest into parts. Each file is written aside and renamed, the parts before the manifest that names them.
+6. No audio is copied, moved or sent anywhere. Publishing is up to the user.
 
 ### 6.5 Playback Engine
 **Structure:**
@@ -418,7 +414,7 @@ graph LR
 - **Interface:** the core defines the `PlaybackEngine` trait.
   - Commands: `load(source, position, playing)`, `preload(source)`, `play`, `pause`, `seek(ms)`, `set_volume`, `stop`.
   - Events: `Started`, `Position` (4 Hz, with the time actually heard), `Ended` (naming the preloaded source it continued into), `Failed` and `Interrupted` (output lost). They go to the player over a channel.
-  - A `source` is a reader plus its format hint and gain. The core resolves each `MediaRef` into one, so the engine knows nothing about refs.
+  - A `source` is a reader plus its format hint and gain, and, for audio still arriving over the network, a handle that says whether enough is there to start and can give it up. The core resolves each `MediaRef` into one, so the engine knows nothing about refs.
 - **Threads:** commands, reading and decoding run on one dedicated engine thread. The output callback takes no locks and does not allocate.
 - **Volume:** user volume and mute are applied in the output callback on a cubic curve, so they take effect without waiting for the ring buffer. Pause also acts there and keeps the buffer; seek flushes it.
 - **ReplayGain:** when the setting is on, the track gain is applied, limited by the track peak so it cannot clip.
@@ -431,10 +427,11 @@ graph LR
 - **Output device:** the engine plays to the system default device. When the default changes, it reopens the stream at the new device's sample rate and continues from the same position. When the device in use is removed, it moves to the new default and pauses.
 - **Gapless:** the next queue entry is preloaded and its decoder primed 10 s before the current track ends, and samples are handed over without draining the output. A queue change that alters the next entry discards the preload and starts a new one.
 - **HTTP reader:**
-  - Range-request based with a read-ahead buffer.
-  - Seeking re-requests from the byte offset, using the seek index where the container provides one.
-  - Retries 3 times with backoff before reporting an error.
-  - When a server ignores range requests, the reader downloads sequentially into a temporary file and seeks within it, waiting for a position not yet received.
+  - The core downloads into a temporary file with range requests, starting where the reader is and filling what it skipped. The engine reads that file.
+  - The engine starts once 256 KiB ahead of the reader has arrived, and keeps answering commands while it waits. A load that is replaced is given up.
+  - Retries 3 times with backoff before reporting an error; what has arrived still plays.
+  - When a server ignores range requests, the download is sequential, and a position not yet received is waited for.
+  - A track is limited to 2 GiB.
 - **Radio:**
   - Continuous Icecast/SHOUTcast streams; ICY metadata is parsed for now-playing info.
   - HLS-only and HE-AAC stations are filtered out by the directory adapter.
@@ -673,13 +670,20 @@ type JamServerMsg =
 | `catalog_sources`, `manifest_generation`, `offline_cache`, `online_lyrics`, `radio` | Client only: these call user-owned or public services directly, so the core enforces them |
 
 ### 6.15 Offline Cache
-- **Location:** `<cache_dir>/tracks/<sha256(source_id:item_id)>`, with the location configurable. Writes go to a `.part` file and are renamed atomically when complete.
-- **Index:** the `offline_cache` table, with `pinned`, `size`, `last_played_at` and `complete`.
-- **Filling:** pinned items download in the background, 2 at a time, resumable via range requests. Unpinned tracks are cached opportunistically when fully streamed during playback, if the setting is enabled.
-- **Eviction:** when usage exceeds the limit, unpinned entries are removed in least-recently-played order. Pinned entries are never evicted; the user is notified when a pin cannot fit.
+- **Location:** `<app_data>/cache` by default, or `Melody cache` inside the folder the user chooses. Copies are `tracks/<track id>`, written to a `.part` file and renamed when complete. `stream/` holds the files of tracks being streamed and is emptied at startup. Changing the location moves the copies; one that cannot be moved stays where it was.
+- **Index:** the `offline_cache` table, with each file's path, `pinned`, `size`, `last_played_at` and `complete`. `offline_pins` holds the tracks, albums and playlists marked for offline use; the pinned tracks follow changes to them.
+- **Filling:** pinned items download in the background, 2 at a time, resumable via range requests and retried after a failure. Unpinned tracks are kept when fully streamed during playback, if the setting is on.
+- **Eviction:** when usage exceeds the limit, unpinned entries are removed in least-recently-played order. Pinned entries are never evicted; the user is notified once when a pin cannot fit (`cache:error`).
+- **Removal:** unpinning leaves the copy as ordinary cache. Clearing deletes every copy and unpins everything. Removing a source deletes its copies.
 
 ### 6.16 Settings
 Settings are stored as key/value JSON in the `settings` table. Each change is written in its own transaction, so a crash leaves the last committed value. Reset restores every key to its default. Scan folders and playlists live in their own tables, so reset leaves them untouched.
+
+| Offline cache key | Default | Meaning |
+|---|---|---|
+| `cache.location` | empty | The chosen folder; empty for the app's own. Set only through the system picker |
+| `cache.limitBytes` | 5 GiB | Size limit; 0 for none |
+| `cache.whileStreaming` | true | Keep tracks that stream in full |
 
 ---
 
@@ -783,8 +787,15 @@ interface Source {
   isPreset: boolean
   enabled: boolean
   status: 'online' | 'unreachable' | 'auth_failed' | 'invalid' | 'refreshing'
-  trackCount?: number
-  lastRefreshedAt?: string
+  message?: string           // why it is not online, or what a refresh skipped
+  trackCount: number
+  lastRefreshedAt?: number   // ms since the Unix epoch
+}
+
+interface CacheRef { kind: 'track' | 'album' | 'playlist'; id: string }
+interface CacheStatus {
+  location: string; limitBytes: number; usedBytes: number; cacheWhileStreaming: boolean
+  pinned: CacheRef[]; overLimit: number
 }
 
 interface Recommendation {
@@ -855,14 +866,16 @@ interface AuthState {
 | `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
 | `tracks_fts` | FTS5 over `tracks` (external content, keyed by `pk`, kept in step by triggers) |
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
-| `sources` | `id, kind, name, url, is_preset, enabled, config_json, status, sync_token, last_refreshed_at` |
-| `source_tracks` | `track_id (→ tracks, origin = catalog or preset), source_id, item_id, first_seen_at, last_seen_at, lyrics_url, stream_hint` |
+| `sources` | `id, kind, name, url, is_preset, enabled, config_json, status, message, sync_token, last_refreshed_at` |
+| `source_access` | singleton: `unlocked`, whether the tier allows catalog sources; queries follow it |
+| `source_tracks` | `track_id (→ tracks, origin = catalog or preset), source_id, item_id, first_seen_at, last_seen_at, missing, stream_url, artwork_url, lyrics_url, extension` |
 | `playlists` | `id, kind (user/favorites), name, description, entry_count, duration_ms, created_at, updated_at` |
 | `playlist_entries` | `id, playlist_id, ref_json, track_key, mbid, position REAL, origin, added_by, added_at, duration_ms, snapshot_json` |
 | `queue_entries` | `entry_id, ref_json, snapshot_json, idx (unshuffled order), added_at` |
 | `player_state` | singleton: `current_index, shuffle, shuffle_order_json (play order), repeat, position_ms, mode, saved_queue_json, volume, muted` |
 | `play_history` | `id, track_key, ref_json, played_at, ms_played, completed` |
-| `offline_cache` | `ref_key, path, size, pinned, complete, last_played_at` |
+| `offline_cache` | `ref_key, source_id, path, size, pinned, complete, last_played_at` |
+| `offline_pins` | `kind (track/album/playlist), id` |
 | `lyrics_cache` | `track_key, duration_s, kind(synced/static/none), body, source, fetched_at` |
 | `similarity_cache` | `request_hash, response_json, fetched_at` |
 | `radio_favorites` | `station_id, snapshot_json, added_at` |
@@ -871,7 +884,7 @@ interface AuthState {
 | `gates_cache` | `feature, min_tier, fetched_at` |
 | `account_cache` | singleton: `user_id, email, display_name, avatar_url, tier, refreshed_at` |
 
-Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `tracks(album_id)`, `tracks(artist_id)`, one `tracks` index per library sort order, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `play_history(track_key)`, `play_history(played_at)`.
+Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `tracks(album_id)`, `tracks(artist_id)`, `tracks(source_id)`, one `tracks` index per library sort order, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `play_history(track_key)`, `play_history(played_at)`.
 
 ### 8.2 Supabase (Postgres)
 ```sql
