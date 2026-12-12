@@ -1,6 +1,105 @@
-# Melody
+<p align="center">
+  <img src="docs/banner.webp" alt="Melody: a local-first desktop music player, shown with the icons of its twelve skins" width="100%">
+</p>
 
-A local-first desktop music player. See [docs/SRS.md](docs/SRS.md), [docs/SDS.md](docs/SDS.md) and [docs/PLAN.md](docs/PLAN.md).
+<p align="center">
+  <a href="https://github.com/0x2DF/Melody/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/0x2DF/Melody/ci.yml?branch=master&style=for-the-badge&label=CI"></a>
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-b7410e?style=for-the-badge&logo=rust&logoColor=white">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db?style=for-the-badge&logo=tauri&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-149eca?style=for-the-badge&logo=react&logoColor=white">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-local--first-003b57?style=for-the-badge&logo=sqlite&logoColor=white">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-desktop-0078d4?style=for-the-badge">
+</p>
+
+<p align="center">
+  <b>A desktop music player for the files you already own.</b><br>
+  Point it at your folders and browse, search and play them, with no account and no network.<br>
+  Sign in to add your own streaming sources, keep tracks offline and explore free music.
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#skins">Skins</a> ·
+  <a href="#development-windows">Development</a> ·
+  <a href="#backend">Backend</a> ·
+  <a href="#under-the-hood">Under the hood</a>
+</p>
+
+<p align="center">
+  <img src="docs/screens/playlist.webp" alt="A playlist: the sidebar with the library, the tracks with their artwork, and the player bar" width="100%">
+</p>
+
+## A look around
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screens/home.webp" alt="Home with Favorites, 100 Most Played, recent plays and recent albums"><br><sub><b>Home.</b> Favorites, most played, and what is new.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screens/albums-queue.webp" alt="A grid of albums with the queue open beside it"><br><sub><b>Albums and queue.</b> Drag to reorder what plays next.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screens/now-playing.webp" alt="The track view with controls and synced lyrics, the current line highlighted"><br><sub><b>Now playing.</b> Synced lyrics follow along; click a line to jump there.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screens/settings-skins.webp" alt="Settings, Appearance: a grid of skins, each with its icon"><br><sub><b>Appearance.</b> Pick a skin and it applies at once.</sub></td>
+  </tr>
+</table>
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| **Library** | Scans your folders and follows changes; browse by song, album, artist or folder. Your files are never modified |
+| **Formats** | MP3, FLAC, AAC-LC, ALAC, Ogg Vorbis, Opus, WAV, AIFF, APE, WMA, and Dolby Digital (Plus) in MP4 |
+| **Playback** | Gapless, ReplayGain, shuffle and repeat, a queue that survives a restart, and the Windows media keys |
+| **Search** | As you type, ignoring accents, across your library and sources |
+| **Playlists** | With Favorites and 100 Most Played; import and export as M3U8 or JSON |
+| **Lyrics** | Embedded or `.lrc` files, synced where the timing is there |
+| **Sources** | Stream from a Subsonic server or a JSON manifest you host. Needs an account |
+| **Offline** | Keep tracks, albums and playlists on this computer. Needs an account |
+| **Explore** | Jamendo and the Internet Archive alongside your own sources. Needs an account |
+| **Skins** | Twelve looks, each with its own app icon |
+
+Radio, Jam (a shared queue over Wi-Fi) and recommendations are planned and not built yet. The
+[plan](docs/PLAN.md) shows what is done and what is still to be checked.
+
+## Skins
+
+<p align="center">
+  <img src="docs/skins-banner.webp" alt="One playlist sliced into twelve diagonal bands, each in a different skin" width="100%">
+</p>
+
+A skin changes colours, type, shapes, textures and the icon on the window and taskbar. Choose one
+under **Settings → Appearance**.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screens/skin-classic.webp" alt="Classic skin"><br><img src="app/src/assets/skins/classic.svg" alt="" width="20"> <sub><b>Classic</b></sub></td>
+    <td width="33%"><img src="docs/screens/skin-neon.webp" alt="Neon Grid skin"><br><img src="app/src/assets/skins/neon.svg" alt="" width="20"> <sub><b>Neon Grid</b></sub></td>
+    <td width="33%"><img src="docs/screens/skin-liner.webp" alt="Liner Notes skin"><br><img src="app/src/assets/skins/liner.svg" alt="" width="20"> <sub><b>Liner Notes</b></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screens/skin-concrete.webp" alt="Concrete skin"><br><img src="app/src/assets/skins/concrete.svg" alt="" width="20"> <sub><b>Concrete</b></sub></td>
+    <td><img src="docs/screens/skin-phosphor.webp" alt="Phosphor skin"><br><img src="app/src/assets/skins/phosphor.svg" alt="" width="20"> <sub><b>Phosphor</b></sub></td>
+    <td><img src="docs/screens/skin-tidepool.webp" alt="Tidepool skin"><br><img src="app/src/assets/skins/tidepool.svg" alt="" width="20"> <sub><b>Tidepool</b></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screens/skin-bubblegum.webp" alt="Bubblegum skin"><br><img src="app/src/assets/skins/bubblegum.svg" alt="" width="20"> <sub><b>Bubblegum</b></sub></td>
+    <td><img src="docs/screens/skin-walnut.webp" alt="Walnut Hi-Fi skin"><br><img src="app/src/assets/skins/walnut.svg" alt="" width="20"> <sub><b>Walnut Hi-Fi</b></sub></td>
+    <td><img src="docs/screens/skin-blueprint.webp" alt="Blueprint skin"><br><img src="app/src/assets/skins/blueprint.svg" alt="" width="20"> <sub><b>Blueprint</b></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screens/skin-riso.webp" alt="Risograph skin"><br><img src="app/src/assets/skins/riso.svg" alt="" width="20"> <sub><b>Risograph</b></sub></td>
+    <td><img src="docs/screens/skin-aurora.webp" alt="Aurora skin"><br><img src="app/src/assets/skins/aurora.svg" alt="" width="20"> <sub><b>Aurora</b></sub></td>
+    <td><img src="docs/screens/skin-deco.webp" alt="Gilded Deco skin"><br><img src="app/src/assets/skins/deco.svg" alt="" width="20"> <sub><b>Gilded Deco</b></sub></td>
+  </tr>
+</table>
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| Space | Play or pause |
+| Ctrl + Right / Left | Next / previous |
+| Shift + Right / Left | Seek 10 s forward / back |
+| Ctrl + Up / Down | Volume up / down |
 
 ## Development (Windows)
 
@@ -91,3 +190,43 @@ The Internet Archive needs no key. Its `config` can name the collections to sear
 3. Google sign-in: create an OAuth client (web application) in Google Cloud with the redirect URI
    `https://<ref>.supabase.co/auth/v1/callback`, then enter its ID and secret in the Google provider.
 4. Build the app with the project's URL and publishable key in the two variables above.
+
+## Under the hood
+
+```mermaid
+flowchart LR
+    subgraph PC["Your computer"]
+      UI["React UI"] <-->|"commands and events"| Core["Rust core"]
+      Core --> DB[("SQLite")]
+      Core --> Audio["Audio engine"]
+      Files["Your music files"] --> Core
+    end
+    Core -->|"accounts"| Supabase
+    Core -->|"streams"| Sources["Subsonic, manifests, preset sources"]
+```
+
+| Layer | Technology |
+| --- | --- |
+| Shell | Tauri 2 |
+| Core | Rust: library, queue, playlists, sources, cache |
+| Audio | Symphonia and cpal |
+| Interface | React 19, TypeScript, Tailwind CSS 4 |
+| Data | SQLite on the device; Supabase for accounts |
+
+| Path | What lives there |
+| --- | --- |
+| [`app`](app) | The React UI |
+| [`src-tauri`](src-tauri) | The desktop shell and platform code |
+| [`crates/melody-core`](crates/melody-core) | The core, with no Tauri dependency |
+| [`crates/melody-audio`](crates/melody-audio) | Decoding and output |
+| [`supabase`](supabase) | Schema and functions for accounts |
+
+- **Your audio stays yours.** It never reaches Melody's servers.
+- **The device is the record.** The backend holds accounts and little else.
+- **Secrets stay out of the database.** They live in the Windows credential store.
+
+Further reading: [Requirements](docs/SRS.md) · [Design](docs/SDS.md) · [Plan](docs/PLAN.md)
+
+## Credits
+
+The screenshots use made-up sample music and cover art.
