@@ -62,6 +62,17 @@
     "allow-auth-sign-out",
     "allow-account-update",
     "allow-account-set-avatar",
-    "allow-account-delete"
+    "allow-account-delete",
+    "allow-sources-list",
+    "allow-source-add",
+    "allow-source-update",
+    "allow-source-remove",
+    "allow-source-refresh",
+    "allow-manifest-generate",
+    "allow-cache-status",
+    "allow-cache-pin",
+    "allow-cache-unpin",
+    "allow-cache-clear",
+    "allow-cache-set-location"
   ]
 }

@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 use url::Url;
 
@@ -29,8 +29,10 @@ const ARTWORK_SIZE: u32 = artwork::SIZES[2];
 /// What the user chose.
 #[derive(Debug, Clone)]
 pub struct ManifestRequest {
-    /// A scan folder, or a folder inside one.
-    pub folder: FolderRef,
+    /// The scan folder, and the folder inside it, separated by `/`; empty for
+    /// all of it.
+    pub folder_id: String,
+    pub path: String,
     pub out_dir: FolderRef,
     /// Where `folder` will be served from. Without it, addresses are relative
     /// to the manifest.
@@ -224,14 +226,11 @@ impl ManifestGenerator {
             .filter(|text| !text.trim().is_empty())
             .map(base_url)
             .transpose()?;
-        let folder = self.fs.canonical(&request.folder)?;
+        let folder = self.folder(&request.folder_id, &request.path)?;
         let out = self.fs.canonical(&request.out_dir)?;
         let tracks = self.indexed(&folder)?;
         if tracks.is_empty() {
-            return Err(invalid(
-                "That folder has no tracks in your library. Choose a folder you have added, \
-                 or one inside it.",
-            ));
+            return Err(invalid("That folder has no tracks in your library."));
         }
 
         let out_dir = PathBuf::from(&out);
@@ -286,6 +285,30 @@ impl ManifestGenerator {
             },
         )?;
         Ok(summary)
+    }
+
+    /// The identity of a folder of the library.
+    fn folder(&self, folder_id: &str, path: &str) -> Result<String> {
+        let id = folder_id.to_owned();
+        let root: Option<String> = self.db.read(move |connection| {
+            Ok(connection
+                .query_row(
+                    "SELECT canonical_path FROM scan_folders WHERE id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .optional()?)
+        })?;
+        let root =
+            root.ok_or_else(|| AppError::new("LIB_FOLDER_NOT_FOUND", "That folder was removed."))?;
+        let path = path.trim_matches('/');
+        if path.is_empty() {
+            return Ok(root);
+        }
+        if path.split('/').any(|part| matches!(part, "" | "." | "..")) {
+            return Err(invalid("That is not a folder of your library."));
+        }
+        Ok(format!("{root}/{path}"))
     }
 
     /// The library's tracks under a canonical folder, in path order.

@@ -57,6 +57,17 @@ const COMMANDS: &[&str] = &[
     "account_update",
     "account_set_avatar",
     "account_delete",
+    "sources_list",
+    "source_add",
+    "source_update",
+    "source_remove",
+    "source_refresh",
+    "manifest_generate",
+    "cache_status",
+    "cache_pin",
+    "cache_unpin",
+    "cache_clear",
+    "cache_set_location",
 ];
 
 fn main() {

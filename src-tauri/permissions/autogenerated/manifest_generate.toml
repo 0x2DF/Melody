@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-manifest-generate"
+description = "Enables the manifest_generate command without any pre-configured scope."
+commands.allow = ["manifest_generate"]
+
+[[permission]]
+identifier = "deny-manifest-generate"
+description = "Denies the manifest_generate command without any pre-configured scope."
+commands.deny = ["manifest_generate"]

@@ -653,7 +653,7 @@ fn a_generated_manifest_reads_back_as_a_source_naming_the_same_files() {
         fixture.add(name, song(&title, "Ann", "Takes"));
     }
     std::fs::write(fixture.path("Jazz/é.lrc"), "[00:00.00]la").unwrap();
-    fixture.add_folder("");
+    let folder = fixture.add_folder("");
     fixture.scan();
     let generator = ManifestGenerator::new(
         fixture.library.inner.db.clone(),
@@ -662,7 +662,8 @@ fn a_generated_manifest_reads_back_as_a_source_naming_the_same_files() {
         fixture.artwork_dir.clone(),
     );
     let mut request = ManifestRequest {
-        folder: fixture.folder_ref("Jazz"),
+        folder_id: folder.id,
+        path: "Jazz".into(),
         out_dir: fixture.folder_ref(""),
         base_url: None,
         artwork: true,
