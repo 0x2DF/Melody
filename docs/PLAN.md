@@ -390,6 +390,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Security review: capability allowlist, CSP, log redaction, input validation on every untrusted path.
 - End-to-end tests with WebdriverIO and `tauri-driver` on Windows CI: first run, scan, play, queue edits, playlist creation, source add against a mock host, sign-in against a test Supabase project.
 - Packaging: code-signed NSIS/MSI installers for Windows.
+- Third-party licence notices shipped with the app, and LGPL compliance for the WMA decoder: its source, or what is needed to rebuild the app with a changed copy, is available to everyone who receives a build.
 - `tauri-plugin-updater` with signed update manifests.
 - Backend deployment pipeline: migrations via Supabase CLI, `supabase functions deploy`, secrets set in Supabase.
 

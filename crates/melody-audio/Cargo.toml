@@ -6,10 +6,11 @@ publish.workspace = true
 
 [dependencies]
 cpal = "0.18.2"
+karbon-audio.workspace = true
 melody-core.workspace = true
 rtrb = "0.4.1"
 rubato = "5.1.1"
-symphonia = { version = "0.6", default-features = false, features = ["mp3", "flac", "aac", "alac", "vorbis", "pcm", "adpcm", "wav", "aiff", "isomp4", "ogg"] }
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "flac", "aac", "alac", "vorbis", "pcm", "adpcm", "wav", "aiff", "isomp4", "ogg", "id3v1", "id3v2", "ape"] }
 symphonia-adapter-libopus = "0.3.0"
 tracing.workspace = true
 

@@ -535,7 +535,7 @@ Library, playlists, queue, settings and cached tracks SHALL work fully without n
 
 ### 5.6 Compatibility
 1. The app SHALL run on Windows 10+.
-2. The app SHALL play MP3, FLAC, AAC-LC (including M4A), ALAC, Ogg Vorbis, Opus, WAV and AIFF. HE-AAC is not supported. Detection of HE-AAC is best effort: a file or stream that does not declare it may be treated as AAC-LC.
+2. The app SHALL play MP3, FLAC, AAC-LC (including M4A and MP4), ALAC, Ogg Vorbis, Opus, WAV, AIFF, Monkey's Audio (APE), Windows Media Audio (WMA), and Dolby Digital and Dolby Digital Plus in MP4. Surround audio plays in stereo; Dolby Atmos objects are not rendered. A file SHALL be recognised by its content where its name is misleading, such as MP3 audio inside a WAVE header or MP4 audio named `.mp3`. HE-AAC is not supported. Detection of HE-AAC is best effort: a file or stream that does not declare it may be treated as AAC-LC.
 3. The architecture SHALL allow an Android port that reuses the UI and core logic. Android playback SHALL continue in the background with system media controls.
 
 ### 5.7 Usability & Accessibility
