@@ -5,4 +5,4 @@ import type { TrackQuery } from "./TrackQuery";
  * The tracks a play or queue action refers to. The core expands it, so long
  * lists do not cross IPC.
  */
-export type PlayScope = { "kind": "library", query: TrackQuery, } | { "kind": "album", id: string, } | { "kind": "artist", id: string, } | { "kind": "folder", folderId: string, path: string, } | { "kind": "tracks", ids: Array<string>, };
+export type PlayScope = { "kind": "library", query: TrackQuery, } | { "kind": "album", id: string, } | { "kind": "artist", id: string, } | { "kind": "playlist", id: string, } | { "kind": "folder", folderId: string, path: string, } | { "kind": "tracks", ids: Array<string>, };

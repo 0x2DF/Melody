@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-queue-save-as-playlist"
+description = "Enables the queue_save_as_playlist command without any pre-configured scope."
+commands.allow = ["queue_save_as_playlist"]
+
+[[permission]]
+identifier = "deny-queue-save-as-playlist"
+description = "Denies the queue_save_as_playlist command without any pre-configured scope."
+commands.deny = ["queue_save_as_playlist"]

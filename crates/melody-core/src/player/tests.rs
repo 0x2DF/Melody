@@ -661,3 +661,144 @@ fn scopes_expand_in_the_order_they_are_shown() {
     let error = rig.player.queue_play(&empty, None, false).unwrap_err();
     assert_eq!(error.code, "QUEUE_NOTHING_TO_PLAY");
 }
+
+use crate::playlists::Playlists;
+
+fn playlist_of(rig: &Rig, ids: &str) -> (Playlists, String) {
+    let playlists = Playlists::new(rig.db.clone(), rig.bus.clone());
+    let id = playlists.create("Mix", None).unwrap().id;
+    playlists.add(&id, &tracks(ids)).unwrap();
+    (playlists, id)
+}
+
+#[test]
+fn a_playlist_plays_with_repeats_and_keeps_entries_that_are_gone() {
+    let rig = rig();
+    let (playlists, id) = playlist_of(&rig, "a b a c");
+    rig.db
+        .write(|c| Ok(c.execute("DELETE FROM files WHERE id = 'c'", [])?))
+        .unwrap();
+    let scope = PlayScope::Playlist { id: id.clone() };
+    let items = playlists.get(&id).unwrap().items;
+
+    // The start is an entry, so the second `a` is the one that plays.
+    rig.player
+        .queue_play(&scope, Some(&items[2].id), false)
+        .unwrap();
+    assert_eq!(rig.queued(), "a b a c");
+    assert_eq!(rig.player.queue_state().unwrap().current_index, 2);
+    assert_eq!(rig.loads(), ["a.mp3"]);
+
+    let queue = rig.player.queue_state().unwrap();
+    assert_eq!(
+        queue.entries[3].track.availability,
+        Availability::Unavailable
+    );
+    // An entry that is gone cannot be picked, and is skipped when its turn comes.
+    let error = rig
+        .player
+        .queue_play(&scope, Some(&items[3].id), false)
+        .unwrap_err();
+    assert_eq!(error.code, "PLAY_UNAVAILABLE");
+    let mut rig = rig;
+    rig.player.queue_play(&scope, None, false).unwrap();
+    rig.player.queue_play_entry(&rig.entry(2)).unwrap();
+    rig.engine.take();
+    rig.player.next();
+    assert_eq!(rig.notices(), ["PLAY_UNAVAILABLE"]);
+    assert_eq!(rig.player.snapshot().status, PlayerStatus::Paused);
+}
+
+#[test]
+fn the_queue_can_be_saved_as_a_playlist() {
+    let rig = rig();
+    rig.play("c a b", "a");
+    let playlists = Playlists::new(rig.db.clone(), rig.bus.clone());
+    let saved = playlists
+        .create_from_queue(&rig.player, " Evening ")
+        .unwrap();
+    assert_eq!((saved.name.as_str(), saved.entry_count), ("Evening", 3));
+    let items = playlists.get(&saved.id).unwrap().items;
+    let ids: Vec<_> = items.iter().map(|item| item.track.id.as_str()).collect();
+    assert_eq!(ids, ["c", "a", "b"]);
+
+    rig.player.queue_clear();
+    let error = playlists
+        .create_from_queue(&rig.player, "Empty")
+        .unwrap_err();
+    assert_eq!(error.code, "PLAYLIST_NOTHING_TO_ADD");
+    assert_eq!(playlists.list().unwrap().len(), 3);
+}
+
+#[test]
+fn most_played_orders_by_plays_then_recency_and_stops_at_a_hundred() {
+    let rig = rig();
+    let play = |id: &str, at: i64| {
+        let (id, media) = (
+            id.to_owned(),
+            json!({ "origin": "library", "fileId": id, "trackKey": id, "mbid": null, "durationMs": DURATION }),
+        );
+        rig.db
+            .write(move |c| {
+                Ok(c.execute(
+                    "INSERT INTO play_history (track_key, ref_json, played_at, ms_played)
+                     VALUES (?1, ?2, ?3, 60000)",
+                    rusqlite::params![id, media.to_string(), at],
+                )?)
+            })
+            .unwrap();
+    };
+    for (id, at) in [
+        ("a", 1),
+        ("b", 2),
+        ("a", 3),
+        ("b", 4),
+        ("c", 5),
+        ("d", 6),
+        ("gone", 7),
+    ] {
+        play(id, at);
+    }
+    let playlists = Playlists::new(rig.db.clone(), rig.bus.clone());
+    let detail = playlists.get("most_played").unwrap();
+    let ids: Vec<_> = detail
+        .items
+        .iter()
+        .map(|item| item.track.id.as_str())
+        .collect();
+    // b and a were played twice, b more recently; then d before c; "gone" is not in the library.
+    assert_eq!(ids, ["b", "a", "d", "c"]);
+    assert_eq!(detail.playlist.entry_count, 4);
+
+    let scope = PlayScope::Playlist {
+        id: "most_played".into(),
+    };
+    rig.player.queue_play(&scope, None, false).unwrap();
+    assert_eq!(rig.queued(), "b a d c");
+
+    let mut more = rig;
+    for index in 0..150 {
+        let id = format!("t{index}");
+        add_track(&more.db, &id);
+        for _ in 0..3 {
+            let (id, media) = (
+                id.clone(),
+                json!({ "origin": "library", "fileId": id, "trackKey": id, "mbid": null, "durationMs": DURATION }),
+            );
+            more.db
+                .write(move |c| {
+                    Ok(c.execute(
+                        "INSERT INTO play_history (track_key, ref_json, played_at, ms_played)
+                         VALUES (?1, ?2, 8, 60000)",
+                        rusqlite::params![id, media.to_string()],
+                    )?)
+                })
+                .unwrap();
+        }
+    }
+    let detail = Playlists::new(more.db.clone(), more.bus.clone())
+        .get("most_played")
+        .unwrap();
+    assert_eq!(detail.items.len(), 100);
+    more.notices();
+}

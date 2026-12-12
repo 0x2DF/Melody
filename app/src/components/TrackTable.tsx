@@ -10,6 +10,7 @@ import { ActionMenu } from './ActionMenu'
 import { Artwork } from './Artwork'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
 import { cn } from './cn'
+import { LikeButton } from './LikeButton'
 import { queueActions } from './queueActions'
 import { useListVirtualizer } from './useListVirtualizer'
 
@@ -37,8 +38,8 @@ interface Props {
 }
 
 const COLUMNS = {
-  list: 'grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_2rem_4rem_2.25rem] @2xl:grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_2rem_4rem_2.25rem]',
-  album: 'grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_2rem_4rem_2.25rem]',
+  list: 'grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_2.25rem_2rem_4rem_2.25rem] @2xl:grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_2.25rem_2rem_4rem_2.25rem]',
+  album: 'grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_2.25rem_2rem_4rem_2.25rem]',
 }
 
 function HeaderCell({
@@ -111,6 +112,7 @@ export function TrackTable({
           {variant === 'list' && (
             <HeaderCell label="Album" sort="album" sorting={sorting} className={wide} />
           )}
+          <div role="columnheader" aria-label="Favorite" />
           <div role="columnheader" aria-label="Availability" />
           <div role="columnheader" className="text-right">
             Time
@@ -185,6 +187,9 @@ export function TrackTable({
                     </div>
                   )}
                   <div role="cell">
+                    <LikeButton track={track} size={18} className="p-1" />
+                  </div>
+                  <div role="cell">
                     <AvailabilityIndicator availability={track.availability} />
                   </div>
                   <div role="cell" className="text-right tabular-nums">
@@ -195,6 +200,10 @@ export function TrackTable({
                       label={`Options for ${track.title}`}
                       actions={[
                         ...queueActions({ kind: 'tracks', ids: [track.id] }, !playable),
+                        {
+                          label: 'Add to playlist',
+                          playlistScope: { kind: 'tracks', ids: [track.id] },
+                        },
                         {
                           label: 'Go to album',
                           onSelect: () => void navigate(`/album/${track.albumId}`),

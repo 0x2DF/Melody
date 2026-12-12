@@ -26,8 +26,10 @@ export function useCoreEvents() {
         useScanStore.setState({ progress: null })
         invalidate('folders', 'scan-report')
       }),
+      onCoreEvent('playlists:changed', () => invalidate('playlists')),
       onCoreEvent('library:changed', () => {
-        invalidate('library', 'search', 'folders')
+        // Playlist entries and lyrics are found through the library.
+        invalidate('library', 'search', 'folders', 'playlists', 'lyrics')
         // The current track may have become available or unavailable.
         loadPlayer()
       }),

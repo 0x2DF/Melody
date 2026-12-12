@@ -101,7 +101,8 @@ describe('player bar', () => {
 
     await userEvent.click(player.getByRole('button', { name: 'More options' }))
     expect(screen.getByRole('menuitem', { name: 'Add to playlist' })).toHaveAttribute(
-      'data-disabled',
+      'aria-haspopup',
+      'menu',
     )
     await userEvent.click(screen.getByRole('menuitem', { name: 'Remove from queue' }))
     await userEvent.click(player.getByRole('button', { name: 'More options' }))

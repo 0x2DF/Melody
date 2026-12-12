@@ -26,6 +26,7 @@ use crate::platform::{FolderRef, LibraryFs};
 use crate::time::now_ms;
 
 pub use tags::AUDIO_EXTENSIONS;
+pub(crate) use tags::UNKNOWN_ARTIST;
 
 #[derive(Clone)]
 pub struct Library {

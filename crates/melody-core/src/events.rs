@@ -21,6 +21,9 @@ pub enum CoreEvent {
     /// Something the listener should be told, such as a skipped track.
     PlayerError(AppError),
     QueueChanged,
+    /// A playlist was created, changed or deleted, or what its entries resolve
+    /// to may have changed.
+    PlaylistsChanged,
 }
 
 impl CoreEvent {
@@ -36,6 +39,7 @@ impl CoreEvent {
             CoreEvent::TrackChanged(_) => "player:track_changed",
             CoreEvent::PlayerError(_) => "player:error",
             CoreEvent::QueueChanged => "queue:changed",
+            CoreEvent::PlaylistsChanged => "playlists:changed",
         }
     }
 
@@ -44,7 +48,9 @@ impl CoreEvent {
             CoreEvent::SettingsChanged(settings) => Value::Object(settings.clone()),
             CoreEvent::ScanProgress(progress) => json!(progress),
             CoreEvent::ScanFinished(summary) => json!(summary),
-            CoreEvent::LibraryChanged | CoreEvent::QueueChanged => Value::Null,
+            CoreEvent::LibraryChanged | CoreEvent::QueueChanged | CoreEvent::PlaylistsChanged => {
+                Value::Null
+            }
             CoreEvent::PlayerState(state) => json!(state),
             CoreEvent::PlayerPosition(position) => json!(position),
             CoreEvent::TrackChanged(item) => json!(item),

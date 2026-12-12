@@ -61,8 +61,41 @@ pub(crate) fn expand(connection: &Connection, scope: &PlayScope) -> Result<Vec<S
             let ids = statement.query_map(params![low, high], |row| row.get(0))?;
             Ok(ids.collect::<rusqlite::Result<_>>()?)
         }
+        PlayScope::Playlist { id } => Ok(crate::playlists::items(connection, id)?
+            .into_iter()
+            .map(|item| item.id)
+            .collect()),
         PlayScope::Tracks { ids } => Ok(ids.clone()),
     }
+}
+
+/// The tracks that the keys `expand` returned stand for, each with its key. A
+/// track the library no longer holds is left out, except from a playlist,
+/// which keeps it as an unavailable entry.
+pub(crate) fn tracks_for(
+    connection: &Connection,
+    scope: &PlayScope,
+    keys: &[String],
+) -> Result<Vec<(String, Track)>> {
+    if let PlayScope::Playlist { id } = scope {
+        let mut items: HashMap<String, Track> = crate::playlists::items(connection, id)?
+            .into_iter()
+            .map(|item| (item.id, item.track))
+            .collect();
+        return Ok(keys
+            .iter()
+            .filter_map(|key| items.remove(key).map(|track| (key.clone(), track)))
+            .collect());
+    }
+    let found = by_ids(connection, keys.iter().map(String::as_str))?;
+    Ok(keys
+        .iter()
+        .filter_map(|key| {
+            found
+                .get(key)
+                .map(|found| (key.clone(), found.track.clone()))
+        })
+        .collect())
 }
 
 /// The tracks with these ids that the library still holds.
@@ -127,22 +160,32 @@ fn another(connection: &Connection, media: &MediaRef) -> Result<Option<Found>> {
     }
 }
 
-/// Where each entry's audio is now, in the entries' order.
-pub(crate) fn resolve(connection: &Connection, entries: &[Entry]) -> Result<Vec<Option<Found>>> {
-    let file_id = |entry: &Entry| {
-        let MediaRef::Library { file_id, .. } = &entry.media;
-        file_id.clone()
-    };
-    let ids: Vec<String> = entries.iter().map(file_id).collect();
-    let exact = by_ids(connection, ids.iter().map(String::as_str))?;
-    entries
+/// Where each reference's audio is now, in the references' order.
+pub(crate) fn resolve_refs(
+    connection: &Connection,
+    refs: &[&MediaRef],
+) -> Result<Vec<Option<Found>>> {
+    let ids: Vec<&str> = refs
         .iter()
+        .map(|media| {
+            let MediaRef::Library { file_id, .. } = media;
+            file_id.as_str()
+        })
+        .collect();
+    let exact = by_ids(connection, ids.iter().copied())?;
+    refs.iter()
         .zip(&ids)
-        .map(|(entry, id)| match exact.get(id) {
+        .map(|(media, id)| match exact.get(*id) {
             Some(found) => Ok(Some(found.clone())),
-            None => another(connection, &entry.media),
+            None => another(connection, media),
         })
         .collect()
+}
+
+/// Where each entry's audio is now, in the entries' order.
+pub(crate) fn resolve(connection: &Connection, entries: &[Entry]) -> Result<Vec<Option<Found>>> {
+    let refs: Vec<&MediaRef> = entries.iter().map(|entry| &entry.media).collect();
+    resolve_refs(connection, &refs)
 }
 
 /// The entry's track as it is now, or as it was, marked unavailable.

@@ -33,6 +33,19 @@ const COMMANDS: &[&str] = &[
     "queue_move",
     "queue_remove",
     "queue_clear",
+    "queue_save_as_playlist",
+    "playlists_list",
+    "playlist_get",
+    "playlist_create",
+    "playlist_update",
+    "playlist_delete",
+    "playlist_add",
+    "playlist_remove",
+    "playlist_move",
+    "playlist_export",
+    "playlist_import",
+    "favorite_toggle",
+    "lyrics_get",
 ];
 
 fn main() {

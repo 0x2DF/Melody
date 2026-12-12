@@ -1,9 +1,10 @@
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { ScrollContext } from './ScrollContext'
 
-/** Virtualises a list that starts partway down the main view. */
-export function useListVirtualizer(count: number, estimate: number) {
+/** Virtualises a list that starts partway down the main view. `keep` is a row
+    that stays mounted wherever the list is scrolled, such as one being dragged. */
+export function useListVirtualizer(count: number, estimate: number, keep = -1) {
   const scroll = useContext(ScrollContext)
   const listRef = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(0)
@@ -28,6 +29,10 @@ export function useListVirtualizer(count: number, estimate: number) {
     estimateSize: () => estimate,
     overscan: 8,
     scrollMargin: margin,
+    rangeExtractor: (range: Range) => {
+      const shown = defaultRangeExtractor(range)
+      return keep < 0 || shown.includes(keep) ? shown : [...shown, keep].sort((a, b) => a - b)
+    },
   })
 
   return { listRef, virtualizer, margin }

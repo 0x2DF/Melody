@@ -7,6 +7,7 @@ import { useUiStore } from '../stores/ui'
 import { useCoreEvents } from '../useCoreEvents'
 import { useFolders } from '../useLibrary'
 import { Box } from './Box'
+import { CreatePlaylistModal } from './PlaylistDialogs'
 import { NowPlaying } from './NowPlaying'
 import { PlayerBar } from './PlayerBar'
 import { QueuePanel } from './QueuePanel'
@@ -65,6 +66,7 @@ export function Layout() {
           {player && current && <PlayerBar player={player} current={current} />}
         </div>
       )}
+      <CreatePlaylistModal />
       <Toasts />
     </RadixTooltip.Provider>
   )

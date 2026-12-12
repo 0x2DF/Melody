@@ -133,6 +133,7 @@ trait LibraryFs: Send + Sync {
 }
 
 trait FolderPicker { async fn pick_folder(&self) -> Result<Option<FolderRef>>; }
+trait FileDialogs { async fn open_file(&self, filter: FileFilter, max_bytes: u64) -> Result<Option<PickedFile>>; async fn save_file(&self, name: &str, filter: FileFilter, bytes: &[u8]) -> Result<Option<String>>; } // the platform shows the dialog and reads or writes the file, so the UI never supplies a path
 trait SecretStore { fn get(&self, key: &str) -> Result<Option<String>>; fn set(&self, key: &str, v: &str) -> Result<()>; fn delete(&self, key: &str) -> Result<()>; }
 trait MediaControls { fn set_metadata(&self, m: &NowPlaying); fn set_state(&self, s: PlaybackState); fn on_command(&self, f: Box<dyn Fn(MediaCommand) + Send>); }
 trait PlaybackHost { fn start(&self, engine: Arc<dyn PlaybackEngine>); fn stop(&self); } // keeps the process playing
@@ -218,8 +219,8 @@ const NAV: NavItem[] = [
 |---|---|
 | Home | Recently played, recently added, Favorites and 100 Most Played shortcuts; for Registered users "Because you played…" and "From your sources" |
 | Search | One input, debounced 250 ms; grouped results (Library, Catalog sources, Preset sources, Stations) |
-| Library: Songs / Albums / Artists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Folders holds scan folder management (add, remove, rescan), the scan report and a directory tree |
-| Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists |
+| Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), the scan report and a directory tree |
+| Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only |
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
@@ -283,8 +284,8 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `track_get(id)` | — |
 | Search | `search(query, scopes)` (library results returned immediately; remote results as events) | `search:remote_results` |
 | Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
-| Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist` | `queue:changed` |
-| Playlists | `playlists_list`, `playlist_get`, `playlist_create`, `playlist_update`, `playlist_delete`, `playlist_add`, `playlist_remove`, `playlist_move`, `playlist_export`, `playlist_import`, `favorite_toggle` | `playlists:changed` |
+| Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist(name)` | `queue:changed` |
+| Playlists | `playlists_list`, `playlist_get(id)`, `playlist_create(name, description?)`, `playlist_update(id, name?, description?)`, `playlist_delete(id)`, `playlist_add(id, scope)`, `playlist_remove(id, entryIds)`, `playlist_move(id, entryId, toIndex)`, `playlist_export(id, format)`, `playlist_import`, `favorite_toggle(trackId)` | `playlists:changed` |
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
 | Sources | `sources_list`, `source_add`, `source_update`, `source_remove`, `source_refresh`, `presets_list`, `preset_toggle` | `sources:status` |
 | Manifest | `manifest_generate(folder, outDir, baseUrl?)` | `manifest:progress` |
@@ -454,12 +455,15 @@ The engine runs entirely in the Rust core, which provides:
 - **Storage:** stored in `playlists` and `playlist_entries`. Each entry holds a `TrackRef` plus a denormalised `title`, `artist`, `album`, `duration`, `track_key` and `mbid`, so it stays displayable and re-resolvable when the source is gone.
 - **System playlists:**
   - `favorites`: written by `favorite_toggle`.
-  - `most_played`: a read-only view computed from `play_history`. The top 100 by play count are ordered by count, then by last played. A "play" counts once 50% of the track or 4 minutes have been heard.
+  - `most_played`: a read-only view computed from `play_history` and never stored. The top 100 tracks still in the library, by play count, are ordered by count, then by last played. A "play" counts once 50% of the track or 4 minutes have been heard.
 - **Ordering:** each entry has a fractional `position` (REAL), so moves are O(1). Positions are renumbered when the gap falls below 1e-9.
-- **Limit:** 2,048 entries, enforced in the core.
+- **Limit:** 2,048 entries, enforced in the core. An add or import that would pass it is refused whole.
+- **Entries:** the same track may be listed more than once, so entries have their own ids. Playing a playlist (`PlayScope` `playlist`) starts from an entry id, and its queue keys are entry ids. An entry resolves by file, then `mbid`, then `track_key` with a duration tolerance; one that cannot be found is shown from its snapshot, marked unavailable and skipped in playback. `playlists` holds `entry_count` and `duration_ms`, kept in step with the entries.
+- **Favorites:** a stored playlist with the id `favorites`. `favorite_toggle` adds the track or removes all its entries.
 - **Export and import:**
-  - **M3U8:** local entries as absolute paths, remote entries as URLs where shareable. Import resolves paths and URLs, then falls back to `#EXTINF` artist/title matching.
-  - **Melody JSON:** full `TrackRef` plus metadata. Import resolves per §6.2.
+  - **Dialogs:** export and import go through `FileDialogs`. Imported files are limited to 10 MiB.
+  - **M3U8:** local entries as absolute paths; entries without a file on the device are left out and counted in the result. Import reads UTF-8 or Latin-1, accepts `file://` paths, backslashes and paths relative to the playlist's folder, matches by path, then falls back to `#EXTINF` artist/title and duration matching. Entries that match nothing are imported as unavailable.
+  - **Melody JSON:** `{ melodyPlaylist: 1, name, description, exportedAt, entries }`, each entry with its `ref`, title, artist, album, duration and `addedBy`. Import resolves per §6.2. A file is treated as JSON by its extension or a leading `{`.
 - **Origin marking:** each entry records `origin` (`library`, `catalog`, `preset`) and `added_by` (`user`, `autofill`).
 
 ### 6.8 Similarity, Recommendations & Autofill
@@ -544,7 +548,8 @@ interface SimilarityResult {
   3. Embedded `USLT`.
   4. Source lyrics: the manifest `lyrics` URL, or the OpenSubsonic `getLyricsBySongId`.
   5. LRCLIB `GET /api/get` by artist, title, album and duration, falling back to `/api/search`.
-- **Caching:** results are cached in `lyrics_cache` by `track_key` and duration, including "not found" (rechecked after 7 days).
+- **Caching:** local lyrics (steps 1 to 3) are read from the file on each request and not cached. Online results (steps 4 and 5) are cached in `lyrics_cache` by `track_key` and duration, including "not found" (rechecked after 7 days).
+- **Result:** `Lyrics` is `synced` (timed lines), `static` (text) or `none`, with its source (`embedded` or `sidecar` for local lyrics). Embedded `SYLT` is read from MP3 in millisecond format; other formats are read from their lyrics tags, which may hold LRC text. A sidecar is read up to 1 MiB.
 - **Rendering:** an LRC parser tolerates multiple timestamps per line, offsets (`[offset:]`) and unsorted lines. Malformed sync falls back to static text. On each `player:position` event, the renderer binary-searches the sorted timestamps for the current line.
 
 ### 6.12 Radio
@@ -726,18 +731,25 @@ interface Playlist {
   description?: string
   entryCount: number
   durationMs: number
-  createdAt: string
-  updatedAt: string
+  createdAt: number          // ms since the epoch
+  updatedAt: number
 }
-interface PlaylistEntry {
-  id: string
-  ref: TrackRef
-  position: number
-  origin: Origin
+interface PlaylistItem {
+  id: string                 // the entry, not the track: a track can be listed twice
+  track: Track               // as it is now; built from the snapshot and unavailable when not found
   addedBy: 'user' | 'autofill'
-  addedAt: string
-  snapshot: { title: string; artist: string; album?: string; durationMs?: number }
+  addedAt: number
 }
+interface PlaylistDetail {
+  playlist: Playlist
+  items: PlaylistItem[]
+  artworkId?: string         // the first entry's, with the header colour derived from it
+  color?: string
+}
+type Lyrics =
+  | { kind: 'synced'; lines: { timeMs: number; text: string }[]; source: 'embedded' | 'sidecar' }
+  | { kind: 'static'; text: string; source: 'embedded' | 'sidecar' }
+  | { kind: 'none' }
 
 interface Source {
   id: string
@@ -813,8 +825,8 @@ interface FeatureGate { feature: Feature; minTier: Tier }
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
 | `sources` | `id, kind, name, url, is_preset, enabled, config_json, status, sync_token, last_refreshed_at` |
 | `source_tracks` | `track_id (→ tracks, origin = catalog or preset), source_id, item_id, first_seen_at, last_seen_at, lyrics_url, stream_hint` |
-| `playlists` | `id, kind, name, description, created_at, updated_at` |
-| `playlist_entries` | `id, playlist_id, ref_json, track_key, mbid, position REAL, origin, added_by, added_at, snapshot_json` |
+| `playlists` | `id, kind (user/favorites), name, description, entry_count, duration_ms, created_at, updated_at` |
+| `playlist_entries` | `id, playlist_id, ref_json, track_key, mbid, position REAL, origin, added_by, added_at, duration_ms, snapshot_json` |
 | `queue_entries` | `entry_id, ref_json, snapshot_json, idx (unshuffled order), added_at` |
 | `player_state` | singleton: `current_index, shuffle, shuffle_order_json (play order), repeat, position_ms, mode, saved_queue_json, volume, muted` |
 | `play_history` | `id, track_key, ref_json, played_at, ms_played, completed` |

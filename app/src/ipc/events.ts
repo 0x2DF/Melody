@@ -16,6 +16,7 @@ export interface CoreEvents {
   'player:position': PlayerPosition
   'player:error': AppError
   'queue:changed': null
+  'playlists:changed': null
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(
