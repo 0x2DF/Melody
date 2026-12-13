@@ -14,7 +14,7 @@ const CHIPS = [
   { label: 'Folders', to: '/library/folders' },
 ]
 
-const chip = 'rounded-full bg-elevated px-3 py-1 text-sm'
+const chip = 'rounded-pill bg-elevated px-3 py-1 text-sm'
 
 export function Library({ collapsed }: { collapsed: boolean }) {
   const playlists = usePlaylists().data

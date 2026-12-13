@@ -37,13 +37,13 @@ export function Slider({
       onValueChange={([next]) => onChange(next)}
       onValueCommit={([next]) => onCommit?.(next)}
     >
-      <RadixSlider.Track className="bg-control relative h-1 grow rounded-full">
-        <RadixSlider.Range className="bg-accent absolute h-full rounded-full" />
+      <RadixSlider.Track className="bg-control relative h-1 grow rounded-pill">
+        <RadixSlider.Range className="bg-accent absolute h-full rounded-pill" />
       </RadixSlider.Track>
       <RadixSlider.Thumb
         aria-label={label}
         aria-valuetext={valueText}
-        className="bg-fg block size-3 rounded-full"
+        className="bg-fg block size-3 rounded-pill"
       />
     </RadixSlider.Root>
   )

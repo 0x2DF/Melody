@@ -34,7 +34,7 @@ function Row({
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm">
           <span className="truncate font-semibold">{source.name}</span>
-          <span className="bg-panel shrink-0 rounded-full px-2 py-0.5 text-xs">
+          <span className="bg-panel shrink-0 rounded-pill px-2 py-0.5 text-xs">
             {STATUS[source.status]}
           </span>
         </p>

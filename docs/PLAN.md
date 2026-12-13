@@ -7,7 +7,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - **Local first.** Phases 1–5 produce a complete offline player with no account and no backend. Online features follow once that base is solid.
 - **Core before UI.** Within a phase, the Rust core and its tests come first, then the IPC commands and events, then the React views.
 - **Platform traits from day one.** File access, folder picking, secrets, media controls and the playback host are traits from Phase 1, with desktop implementations only.
-- **One theme layer.** All visual tokens live in a single theme layer (CSS variables mapped into Tailwind) from the start, so the re-skin investigation in Phase 13 can swap them without touching components.
+- **One theme layer.** All visual tokens live in a single theme layer (CSS variables mapped into Tailwind) from the start, so the skins of Phase 13 swap them without touching components.
 - **Windows only.** CI, end-to-end tests and packaging target Windows. Platform differences stay behind traits, so the Android port can reuse the core.
 - **Tests with the code.** Each phase adds the tests the SDS testing strategy (§13) describes for its components.
 - **Tables with the feature.** Each phase adds the migration for the tables it first uses.
@@ -28,7 +28,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 10 | Online lyrics & radio | LRCLIB lyrics, Radio Browser stations and streaming | 🔴 | |
 | 11 | Jam | Same-network shared queue | 🔴 | |
 | 12 | Release hardening | Performance, accessibility, end-to-end tests, signed packages and updates | 🔴 | |
-| 13 | Re-skin investigation | Evaluated alternative skins and a chosen direction | 🔴 | |
+| 13 | Skins | User-selectable skins, each with its own app icon | 🟢 | |
 | 14 | Android port (outline) | Android build reusing UI and core | 🔴 | |
 
 **Status key:** 🟢 100% done · 🟡 more than 0% and less than 100% · 🔴 0%
@@ -419,20 +419,19 @@ Checks by hand in the running app:
 
 ---
 
-## 14. Phase 13 – Re-skin Investigation
+## 14. Phase 13 – Skins
 
-**Goal:** explore alternative skins for Melody before the Android port fixes the visual system across two form factors.
+**Goal:** the user re-skins Melody, and the visual system is settled as tokens before the Android port adds a second form factor.
 
-- Inventory the theme layer and list any component that still hard-codes colours, radii, spacing or typography; move those into tokens.
-- Prototype several skins as alternative token sets, for example:
-  - Variations on the current dark theme (accent colour, surface contrast, density).
-  - A light theme.
-  - A distinct visual identity that departs from the familiar streaming layout in colour, type and shape while keeping the same views.
-- Evaluate each against the layout (sidebar, gradient headers, card grids, player bar), WCAG AA contrast, artwork-derived gradients and the phone layout in SRS §3.3.
-- Decide whether skins are user-selectable in Settings or a single design is chosen.
-- Record the chosen direction in the SDS (§4.1 visual language) and, if user-selectable, the settings and theme switching it needs.
+- Theme tokens for colour, header, surface, shape and type, with no hard-coded values left in components (SDS §4.1).
+- Evergreen, the default, plus six skins, with bundled open-licence fonts.
+- An app icon for each skin, shown on the running window and taskbar.
+- Settings → Appearance: choose a skin; `ui.skin` setting.
+- Contrast tests over every skin.
 
-**Done when:** a skin direction is chosen and documented, with prototypes to support it.
+Views added by later phases are built from the same tokens and checked in every skin.
+
+**Done when:** every skin can be chosen in Settings, is applied at once and after a restart, meets WCAG AA contrast and shows its icon.
 
 ---
 

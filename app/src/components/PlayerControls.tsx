@@ -52,7 +52,7 @@ export function TransportControls({ player }: { player: PlayerState }) {
         label={playing ? 'Pause' : 'Play'}
         icon={playing ? IoPause : IoPlay}
         onClick={() => once('toggle', () => toggle().catch(showError))}
-        className="bg-fg text-window hover:text-window hover:opacity-80"
+        className="bg-fg text-panel hover:text-panel hover:opacity-80"
       />
       <IconButton label="Next" icon={IoPlaySkipForward} onClick={() => run(next())} />
       <IconButton

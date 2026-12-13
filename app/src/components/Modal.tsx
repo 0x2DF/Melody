@@ -16,7 +16,7 @@ export function Modal({ open, onOpenChange, title, description, children }: Prop
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-window/80" />
         <Dialog.Content
-          className="rounded-panel bg-panel fixed top-1/2 left-1/2 w-full max-w-md -translate-x-1/2 -translate-y-1/2 p-6"
+          className="skin-panel rounded-panel bg-panel fixed top-1/2 left-1/2 w-full max-w-md -translate-x-1/2 -translate-y-1/2 p-6"
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <Dialog.Title className="mb-2 text-xl font-bold">{title}</Dialog.Title>
@@ -28,7 +28,7 @@ export function Modal({ open, onOpenChange, title, description, children }: Prop
           {children}
           <Dialog.Close
             aria-label="Close"
-            className="text-muted hover:text-fg absolute top-3 right-3 rounded-full p-1"
+            className="text-muted hover:text-fg absolute top-3 right-3 rounded-pill p-1"
           >
             <IoClose size={20} />
           </Dialog.Close>

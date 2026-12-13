@@ -33,7 +33,7 @@ function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
                 usePlayerStore.setState({ positionMs: line.timeMs })
                 run(seek(line.timeMs))
               }}
-              className="text-muted hover:text-fg aria-[current=true]:text-fg w-full rounded px-1 py-0.5 text-left text-base aria-[current=true]:font-bold"
+              className="text-muted hover:text-fg aria-[current=true]:text-fg w-full rounded-sm px-1 py-0.5 text-left text-base aria-[current=true]:font-bold"
             >
               {line.text || '♪'}
             </button>

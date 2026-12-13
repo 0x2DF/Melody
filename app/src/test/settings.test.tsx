@@ -260,3 +260,19 @@ describe('accessible names', () => {
     expect(unnamed()).toEqual([])
   })
 })
+
+describe('skins', () => {
+  it('re-skins the app as soon as one is picked, and remembers it', async () => {
+    const user = userEvent.setup()
+    const { core } = renderAt('/settings')
+
+    await user.click(await screen.findByRole('radio', { name: 'Phosphor' }))
+
+    expect(calls(core, 'settings_set')).toEqual([
+      { command: 'settings_set', args: { key: 'ui.skin', value: 'phosphor' } },
+    ])
+    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('phosphor'))
+    expect(screen.getByRole('radio', { name: 'Phosphor' })).toBeChecked()
+    expect(localStorage.getItem('melody.skin')).toBe('phosphor')
+  })
+})

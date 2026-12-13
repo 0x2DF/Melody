@@ -2,6 +2,7 @@ import * as RadixTooltip from '@radix-ui/react-tooltip'
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { useShortcuts } from '../hooks/useShortcuts'
+import { useSkin } from '../hooks/useSkin'
 import { usePlayerStore } from '../stores/player'
 import { useUiStore } from '../stores/ui'
 import { useCoreEvents } from '../useCoreEvents'
@@ -20,6 +21,7 @@ import { Welcome } from './Welcome'
 export function Layout() {
   useCoreEvents()
   useShortcuts()
+  useSkin()
   const player = usePlayerStore((state) => state.player)
   const current = player?.current
   const queueOpen = useUiStore((state) => state.queueOpen)

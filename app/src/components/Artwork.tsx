@@ -17,7 +17,8 @@ export function Artwork({ id, size, kind = 'album', className }: Props) {
   const Placeholder = kind === 'artist' ? IoPerson : IoMusicalNotes
   const shape = cn(
     'bg-elevated aspect-square shrink-0 object-cover',
-    kind === 'artist' ? 'rounded-full' : 'rounded-md',
+    kind === 'artist' ? 'rounded-full' : 'rounded-art',
+    'skin-art',
     className,
   )
   return id && failed !== id ? (

@@ -1,0 +1,171 @@
+/* The skins besides Evergreen (SDS §4.1): token values only. Colours that carry
+   text or mark out controls are six-digit hex, which the contrast test reads. */
+
+:root[data-skin='liner'] {
+  --melody-window: #d9cdb4;
+  --melody-panel: #f6efe0;
+  --melody-elevated: #ebe1cb;
+  --melody-hover: rgb(90 60 30 / 0.1);
+  --melody-text: #2b2320;
+  --melody-text-muted: #4a3f37;
+  --melody-accent: #7c2d0e;
+  --melody-on-accent: #fff8ec;
+  --melody-danger: #a11d1d;
+  --melody-control: #8a7a68;
+  --melody-header: #c2622d;
+  --melody-header-strength: 24%;
+  --melody-panel-border: 1px solid #c9b995;
+  --melody-panel-shadow: 0 1px 3px rgb(60 40 20 / 0.18);
+  --melody-art-shadow: 0 3px 8px rgb(60 40 20 / 0.3);
+  --melody-radius-panel: 0.25rem;
+  --melody-radius-control: 0.125rem;
+  --melody-radius-art: 0.125rem;
+  --melody-radius-pill: 0.25rem;
+  --melody-font-display: 'Fraunces Variable', Georgia, serif;
+  color-scheme: light;
+}
+
+:root[data-skin='phosphor'] {
+  --melody-window: #000000;
+  --melody-panel: #05120a;
+  --melody-elevated: #0b2314;
+  --melody-hover: rgb(74 222 128 / 0.13);
+  --melody-text: #b7f7c8;
+  --melody-text-muted: #6fc98a;
+  --melody-accent: #4ade80;
+  --melody-on-accent: #00210c;
+  --melody-danger: #ffb000;
+  --melody-control: #3f8f5a;
+  --melody-header-strength: 82%;
+  --melody-header: #0f3d22;
+  --melody-panel-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 2px,
+    rgb(0 0 0 / 0.28) 2px 3px
+  );
+  --melody-panel-border: 1px solid #1f6b3a;
+  --melody-radius-panel: 0;
+  --melody-radius-control: 0;
+  --melody-radius-small: 0;
+  --melody-radius-art: 0;
+  --melody-radius-pill: 0;
+  --melody-font: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+:root[data-skin='tidepool'] {
+  --melody-window: #03161f;
+  --melody-panel: #082a36;
+  --melody-elevated: #0f3d4c;
+  --melody-hover: rgb(94 234 212 / 0.12);
+  --melody-text: #ecfeff;
+  --melody-text-muted: #9fc9d1;
+  --melody-accent: #5eead4;
+  --melody-on-accent: #042f2e;
+  --melody-danger: #fda4af;
+  --melody-control: #4f8f9c;
+  --melody-header-strength: 82%;
+  --melody-header: #0e7490;
+  --melody-header-image: radial-gradient(circle at 80% 0%, rgb(94 234 212 / 0.18), transparent 45%);
+  --melody-panel-image: radial-gradient(circle at 10% 100%, rgb(56 189 248 / 0.1), transparent 50%);
+  --melody-art-shadow: 0 8px 20px rgb(0 0 0 / 0.4);
+  --melody-radius-panel: 1.25rem;
+  --melody-radius-control: 0.75rem;
+  --melody-radius-small: 0.5rem;
+  --melody-radius-art: 1rem;
+  --melody-font: 'Nunito Variable', system-ui, sans-serif;
+}
+
+:root[data-skin='blueprint'] {
+  --melody-window: #06284f;
+  --melody-panel: #0b3566;
+  --melody-elevated: #124279;
+  --melody-hover: rgb(255 255 255 / 0.1);
+  --melody-text: #f2f8ff;
+  --melody-text-muted: #b7d3f5;
+  --melody-accent: #ffe27a;
+  --melody-on-accent: #12233f;
+  --melody-danger: #ffc2bd;
+  --melody-control: #648cc2;
+  --melody-header-strength: 82%;
+  --melody-header: #1c5aa6;
+  --melody-panel-image:
+    linear-gradient(rgb(147 197 253 / 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(147 197 253 / 0.09) 1px, transparent 1px);
+  --melody-panel-border: 2px dashed #7aa7e0;
+  --melody-radius-panel: 0.125rem;
+  --melody-radius-control: 0.125rem;
+  --melody-radius-small: 0;
+  --melody-radius-art: 0;
+  --melody-radius-pill: 0.125rem;
+  --melody-font: 'IBM Plex Mono', ui-monospace, monospace;
+  --melody-heading-transform: uppercase;
+  --melody-heading-spacing: 0.06em;
+}
+
+/* The grid needs a size, which a background shorthand token cannot carry. */
+:root[data-skin='blueprint'] .skin-panel {
+  background-size: 24px 24px;
+}
+
+:root[data-skin='aurora'] {
+  --melody-window: #03050d;
+  --melody-panel: #0c1222;
+  --melody-elevated: #171f36;
+  --melody-hover: rgb(167 139 250 / 0.14);
+  --melody-text: #f1f5ff;
+  --melody-text-muted: #a9b4d0;
+  --melody-accent: #a78bfa;
+  --melody-on-accent: #12082e;
+  --melody-danger: #fb9aa8;
+  --melody-control: #59648a;
+  --melody-header-strength: 82%;
+  --melody-header: #155e63;
+  --melody-header-image:
+    radial-gradient(ellipse at 20% 0%, rgb(45 212 191 / 0.2), transparent 55%),
+    radial-gradient(ellipse at 75% 0%, rgb(167 139 250 / 0.22), transparent 55%);
+  --melody-window-image: linear-gradient(120deg, rgb(45 212 191 / 0.35), rgb(129 140 248 / 0.35));
+  --melody-panel-image:
+    radial-gradient(ellipse at 100% 100%, rgb(129 140 248 / 0.1), transparent 55%),
+    radial-gradient(ellipse at 0% 60%, rgb(45 212 191 / 0.06), transparent 50%);
+  --melody-panel-border: 1px solid #2a3558;
+  --melody-art-shadow: 0 10px 28px rgb(99 102 241 / 0.35);
+  --melody-radius-panel: 1rem;
+  --melody-radius-control: 0.625rem;
+  --melody-radius-art: 0.75rem;
+  --melody-font: 'Outfit Variable', system-ui, sans-serif;
+}
+
+:root[data-skin='deco'] {
+  --melody-window: #000000;
+  --melody-panel: #111014;
+  --melody-elevated: #1f1c22;
+  --melody-hover: rgb(228 189 99 / 0.12);
+  --melody-text: #f6eed9;
+  --melody-text-muted: #bdb097;
+  --melody-accent: #e4bd63;
+  --melody-on-accent: #1a1203;
+  --melody-danger: #ff9a8b;
+  --melody-control: #8d7a4e;
+  --melody-header-strength: 82%;
+  --melody-header: #1f4d46;
+  --melody-header-image: repeating-conic-gradient(
+    from 270deg at 50% 100%,
+    rgb(228 189 99 / 0.1) 0deg 5deg,
+    transparent 5deg 15deg
+  );
+  --melody-panel-border: 3px double #9a7e3e;
+  --melody-art-shadow: 0 0 0 2px #111014, 0 0 0 4px #e4bd63;
+  --melody-radius-panel: 0;
+  --melody-radius-control: 0;
+  --melody-radius-small: 0;
+  --melody-radius-art: 0;
+  --melody-radius-pill: 0.125rem;
+  --melody-font-display: 'Poiret One', system-ui, sans-serif;
+  --melody-heading-transform: uppercase;
+  --melody-heading-spacing: 0.14em;
+}
+
+/* Too thin to read at the size of the sidebar and queue headings. */
+:root[data-skin='deco'] aside h2 {
+  font-family: var(--melody-font);
+}

@@ -47,6 +47,12 @@ impl<T: Read + Seek + Send> MediaSource for T {}
 /// Watching stops when this is dropped.
 pub type WatchHandle = Box<dyn Send>;
 
+/// The icon the running app shows for itself.
+pub trait AppIcon: Send + Sync {
+    /// `skin` is one of [`crate::settings::SKINS`].
+    fn show(&self, skin: &str) -> Result<()>;
+}
+
 pub trait LibraryFs: Send + Sync {
     /// The folder's identity, separated by `/` with none trailing, with links
     /// resolved. A file's identity is this plus its relative path, so a folder
@@ -149,6 +155,7 @@ pub trait PlaybackHost: Send + Sync {
 
 /// The implementations for the running platform.
 pub struct Platform {
+    pub app_icon: Arc<dyn AppIcon>,
     pub library_fs: Arc<dyn LibraryFs>,
     pub folder_picker: Arc<dyn FolderPicker>,
     pub file_dialogs: Arc<dyn FileDialogs>,
