@@ -425,7 +425,7 @@ Checks by hand in the running app:
 
 - Theme tokens for colour, header, surface, shape and type, with no hard-coded values left in components (SDS §4.1).
 - Evergreen, the default, plus six skins, with bundled open-licence fonts.
-- An app icon for each skin, shown on the running window and taskbar.
+- An icon for each skin, shown in Settings and on the running window and taskbar; under Evergreen the window shows the app icon.
 - Settings → Appearance: choose a skin; `ui.skin` setting.
 - Contrast tests over every skin.
 
