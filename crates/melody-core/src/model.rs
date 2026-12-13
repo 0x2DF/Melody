@@ -732,3 +732,23 @@ pub struct CacheStatus {
     /// Pinned tracks that do not fit within the limit.
     pub over_limit: u32,
 }
+
+/// Why the data is not in the `data` folder beside the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DataNotice {
+    /// The install folder needs administrator rights to write to.
+    NotWritable,
+    /// Moving it there failed, so it is still where it was.
+    MoveFailed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct DataLocation {
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<DataNotice>,
+}

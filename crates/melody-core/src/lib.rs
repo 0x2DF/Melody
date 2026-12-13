@@ -4,6 +4,7 @@
 
 pub mod accounts;
 pub mod cache;
+pub mod data_dir;
 pub mod db;
 pub mod engine;
 pub mod error;

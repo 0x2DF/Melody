@@ -80,6 +80,7 @@
     "allow-cache-pin",
     "allow-cache-unpin",
     "allow-cache-clear",
-    "allow-cache-set-location"
+    "allow-cache-set-location",
+    "allow-data-location-get"
   ]
 }

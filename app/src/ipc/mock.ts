@@ -1,5 +1,6 @@
 import type { AuthState, UserSession } from './auth'
 import type { CacheRef, CacheStatus } from './cache'
+import type { DataLocation } from './data'
 import type { Album, Artist, FolderListing, ScanFolder, ScanReportEntry, Track } from './library'
 import type { PlayerState, QueueState } from './player'
 import type { Lyrics, Playlist, PlaylistItem } from './playlists'
@@ -145,6 +146,7 @@ export interface MockLibrary {
   /** The sources Explore reports as out of reach. */
   unreachable: string[]
   pinned: CacheRef[]
+  dataLocation: DataLocation
 }
 
 /** An in-memory core for UI tests. */
@@ -176,6 +178,7 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     sourceAlbums: [],
     unreachable: [],
     pinned: [],
+    dataLocation: { path: 'C:/Melody/data' },
     ...initial,
   }
   const listeners = new Map<string, Set<(payload: never) => void>>()
@@ -371,6 +374,7 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
       pin(library.pinned.filter((kept) => !(refs as CacheRef[]).some((ref) => same(ref, kept)))),
     cache_clear: () => pin([]),
     cache_set_location: () => cache(),
+    data_location_get: () => library.dataLocation,
     lyrics_get: ({ trackId }) => library.lyrics[trackId] ?? { kind: 'none' },
     auth_state: () => library.auth,
     auth_sign_up: () => 'confirmEmail',

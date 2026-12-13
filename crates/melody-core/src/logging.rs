@@ -1,4 +1,4 @@
-//! Rotating file logger under `<app_data>/logs`, with a redaction guard.
+//! Rotating file logger under `<data>/logs`, with a redaction guard.
 
 use std::borrow::Cow;
 use std::io::{self, Write};

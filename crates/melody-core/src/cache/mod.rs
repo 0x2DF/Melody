@@ -77,6 +77,13 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// Where a download is written before it is complete.
+fn part(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
 fn move_file(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to).or_else(|_| {
         // Across drives a file has to be copied.
@@ -135,6 +142,17 @@ impl Cache {
         self.setting(LIMIT).as_u64().unwrap_or(0)
     }
 
+    /// A recorded path: relative to the default folder when the file is in it,
+    /// so the data folder can move.
+    fn record(&self, path: &Path) -> String {
+        text(path.strip_prefix(&self.inner.default_dir).unwrap_or(path))
+    }
+
+    /// The file a recorded path names.
+    fn resolve(&self, recorded: &str) -> PathBuf {
+        self.inner.default_dir.join(recorded)
+    }
+
     fn file_for(&self, key: &str) -> PathBuf {
         self.directory().join("tracks").join(key)
     }
@@ -187,7 +205,7 @@ impl Cache {
 
     fn sync_pins(&self) -> Result<()> {
         let directory = self.directory().join("tracks");
-        store::sync_pins(&self.inner.db, |key| text(&directory.join(key)))?;
+        store::sync_pins(&self.inner.db, |key| self.record(&directory.join(key)))?;
         lock(&self.inner.over_limit).clear();
         self.inner.wake.notify_one();
         Ok(())
@@ -195,8 +213,9 @@ impl Cache {
 
     fn delete(&self, kept: &[Kept]) -> Result<()> {
         for found in kept {
-            let _ = std::fs::remove_file(&found.path);
-            let _ = std::fs::remove_file(format!("{}.part", found.path));
+            let path = self.resolve(&found.path);
+            let _ = std::fs::remove_file(part(&path));
+            let _ = std::fs::remove_file(path);
         }
         store::remove(&self.inner.db, kept.iter().map(|k| k.key.clone()).collect())
     }
@@ -261,7 +280,7 @@ impl Cache {
         let mut failed = false;
         for kept in store::all(&self.inner.db, None)? {
             let target = directory.join(&kept.key);
-            let current = PathBuf::from(&kept.path);
+            let current = self.resolve(&kept.path);
             if current == target {
                 continue;
             }
@@ -274,9 +293,9 @@ impl Cache {
                 }
             } else {
                 // A part download starts again in the new place.
-                let _ = std::fs::remove_file(format!("{}.part", kept.path));
+                let _ = std::fs::remove_file(part(&current));
             }
-            store::set_path(&self.inner.db, &kept.key, &text(&target))?;
+            store::set_path(&self.inner.db, &kept.key, &self.record(&target))?;
         }
         if failed {
             return Err(AppError::new(
@@ -290,7 +309,7 @@ impl Cache {
     /// A catalog track's audio: the cached copy, or else a download of it.
     pub(crate) fn open(&self, track_id: &str, source_id: &str, url: &str) -> Result<Opened> {
         if let Some(path) = store::complete_path(&self.inner.db, track_id)?
-            && let Ok(file) = File::open(path)
+            && let Ok(file) = File::open(self.resolve(&path))
         {
             store::touch(&self.inner.db, track_id)?;
             return Ok(Opened {
@@ -328,7 +347,8 @@ impl Cache {
         std::fs::create_dir_all(self.directory().join("tracks"))?;
         // The player still has the file open, which a rename does not disturb.
         move_file(downloaded, &target)?;
-        store::finished(&self.inner.db, track_id, source_id, &text(&target), size)?;
+        let recorded = self.record(&target);
+        store::finished(&self.inner.db, track_id, source_id, &recorded, size)?;
         self.changed(true);
         Ok(())
     }
@@ -400,8 +420,8 @@ impl Cache {
         let url = Url::parse(&url)
             .map_err(|_| AppError::new("SRC_URL_NOT_ALLOWED", "That address is not allowed."))?;
         let site = self.inner.sources.site(source_id).await?;
-        let target = PathBuf::from(&kept.path);
-        let partial = PathBuf::from(format!("{}.part", kept.path));
+        let target = self.resolve(&kept.path);
+        let partial = part(&target);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }

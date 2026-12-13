@@ -68,7 +68,7 @@ fn wait_until(what: &str, done: impl Fn() -> bool) {
 fn kept(rig: &Rig, key: &str) -> Option<PathBuf> {
     store::complete_path(&rig.db, key)
         .unwrap()
-        .map(PathBuf::from)
+        .map(|path| rig.cache.resolve(&path))
 }
 
 #[test]
@@ -226,6 +226,10 @@ fn copies_move_with_the_location_and_go_with_the_source() {
         .unwrap();
     runtime().block_on(rig.cache.download_waiting());
     let before = kept(&rig, &key).unwrap();
+    assert!(before.is_file());
+    // Recorded relative to the default folder, so the data folder can move.
+    let recorded = store::complete_path(&rig.db, &key).unwrap().unwrap();
+    assert!(PathBuf::from(recorded).is_relative());
 
     let elsewhere = rig.dir.path().join("elsewhere");
     rig.settings
