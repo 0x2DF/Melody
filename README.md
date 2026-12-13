@@ -62,10 +62,6 @@ Radio, Jam (a shared queue over Wi-Fi) and recommendations are planned and not b
 
 ## Skins
 
-<p align="center">
-  <img src="docs/skins-banner.webp" alt="One playlist sliced into seven diagonal bands, each in a different skin" width="100%">
-</p>
-
 A skin changes colours, type, shapes, textures and the icon on the window and taskbar. Choose one
 under **Settings → Appearance**. Evergreen is the default; the screenshots above use Tidepool.
 
