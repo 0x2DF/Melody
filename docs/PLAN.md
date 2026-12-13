@@ -29,7 +29,8 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 11 | Jam | Same-network shared queue | 🔴 | |
 | 12 | Release hardening | Performance, accessibility, end-to-end tests, signed packages and updates | 🔴 | |
 | 13 | Skins | User-selectable skins, each with its own app icon | 🟢 | |
-| 14 | Android port (outline) | Android build reusing UI and core | 🔴 | |
+| 14 | Data folder | Data kept in the install folder, moved there without loss | 🟡 | [What is left](#remaining-in-phase-14) |
+| 15 | Android port (outline) | Android build reusing UI and core | 🔴 | |
 
 **Status key:** 🟢 100% done · 🟡 more than 0% and less than 100% · 🔴 0%
 
@@ -48,7 +49,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 ### Core infrastructure
 - `AppError { code, message, details, retryable }` and its conversion into IPC errors.
-- Rotating file logger under `<app_data>/logs` with a redaction guard for tokens and credentials.
+- Rotating file logger under `<data>/logs` with a redaction guard for tokens and credentials.
 - SQLite via `rusqlite` (bundled, FTS5), WAL mode, embedded migration runner. The first migration creates the `settings` table.
 - Platform traits (`LibraryFs`, `FolderPicker`, `SecretStore`, `MediaControls`, `PlaybackHost`) in the core, with desktop implementations in `src-tauri` (`std::fs`/`walkdir`/`notify`, dialog plugin, `keyring`, `souvlaki`, in-process host). `MediaControls` and `PlaybackHost` are stubs until Phase 3.
 - Event bus from core to the Tauri layer, forwarded as Tauri events.
@@ -435,7 +436,24 @@ Views added by later phases are built from the same tokens and checked in every 
 
 ---
 
-## 15. Phase 14 – Android Port (Outline)
+## 15. Phase 14 – Data Folder
+
+**Goal:** the user chooses where Melody's data is by choosing where to install it (SDS §8.3).
+
+- `data_dir` module: resolve the folder, move existing data, refuse to start when a library cannot be found.
+- Offline cache paths recorded relative to the data folder.
+- Error dialog for a start that cannot go on.
+- Settings → Data: the folder, and why when it is not the install folder; `data_location_get`.
+- Tests for the move and each way it can fail.
+
+### Remaining in Phase 14
+- On a real machine, with both NSIS and MSI packages: a first run over existing data, an update, an uninstall and an install into another folder keep the library.
+
+**Done when:** an installed build keeps its data in `data` beside the app, and no update, uninstall or reinstall loses it.
+
+---
+
+## 16. Phase 15 – Android Port (Outline)
 
 **Known risk, to resolve first:** the design needs the Rust core to keep running in a foreground service with the UI destroyed, while Tauri and its plugins are tied to an Android Activity. Prove this before the rest of the port.
 

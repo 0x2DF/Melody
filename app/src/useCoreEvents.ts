@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { authState, type AuthState } from './ipc/auth'
+import { dataLocation, MOVE_FAILED } from './ipc/data'
 import { onCoreEvent } from './ipc/events'
 import { playerGet } from './ipc/player'
 import { showError } from './notify'
@@ -65,6 +66,11 @@ export function useCoreEvents() {
     ]
     loadPlayer()
     run(authState().then(takeAuth))
+    run(
+      dataLocation().then(({ notice }) => {
+        if (notice === 'moveFailed') showError(MOVE_FAILED)
+      }),
+    )
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten())
     }

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { AccountSettings } from '../components/AccountSettings'
 import { Button } from '../components/Button'
 import { ConfirmModal } from '../components/ConfirmModal'
+import { DataSettings } from '../components/DataSettings'
 import { Header } from '../components/Header'
 import { OfflineSettings } from '../components/OfflineSettings'
 import { PresetsSettings } from '../components/PresetsSettings'
@@ -166,6 +167,9 @@ export function SettingsView() {
         </Section>
         <Section title="Offline cache">
           {settings.data && <OfflineSettings settings={settings.data} />}
+        </Section>
+        <Section title="Data">
+          <DataSettings />
         </Section>
         <Section title="Account">
           <AccountSettings />

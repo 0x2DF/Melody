@@ -11,10 +11,12 @@ use std::sync::Arc;
 use melody_audio::{DeviceBackend, Engine};
 use melody_core::accounts::{Accounts, Config};
 use melody_core::cache::{self, Cache};
+use melody_core::data_dir;
 use melody_core::db::Database;
 use melody_core::events::{CoreEvent, EventBus};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
+use melody_core::model::DataLocation;
 use melody_core::platform::{AppIcon, Platform, PlaybackEngine};
 use melody_core::player::Player;
 use melody_core::playlists::Playlists;
@@ -39,13 +41,27 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(artwork::SCHEME, artwork::serve)
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
+            let located = locate_data(&app.path().app_data_dir()?)
+                .unwrap_or_else(|error| platform::fatal(&error.message));
+            let data_dir = located.dir;
             melody_core::logging::init(&data_dir.join("logs"))?;
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "Melody starting");
+            if let Some(problem) = &located.problem {
+                tracing::error!(%problem, "could not move or record the data folder");
+            }
 
-            let db = Database::open(&data_dir.join("melody.db")).inspect_err(|error| {
+            let db = Database::open(&data_dir.join(data_dir::DATABASE)).unwrap_or_else(|error| {
                 tracing::error!(%error, "could not open the database");
-            })?;
+                platform::fatal(&format!(
+                    "{}\n\nThe library is in\n{}",
+                    error.message,
+                    data_dir.display()
+                ))
+            });
+            app.manage(DataLocation {
+                path: data_dir.to_string_lossy().into_owned(),
+                notice: located.notice,
+            });
             let events = EventBus::new();
             forward_events(app.handle().clone(), &events);
             let platform = platform::desktop(app.handle().clone());
@@ -173,7 +189,8 @@ pub fn run() {
             commands::cache_pin,
             commands::cache_unpin,
             commands::cache_clear,
-            commands::cache_set_location
+            commands::cache_set_location,
+            commands::data_location_get
         ])
         .build(tauri::generate_context!())
         .expect("error while running Melody")
@@ -184,6 +201,17 @@ pub fn run() {
                 player.shutdown();
             }
         });
+}
+
+/// The folder holding the data. A development build leaves it in the app data
+/// folder, as its install folder is the build output.
+fn locate_data(home: &std::path::Path) -> melody_core::Result<data_dir::Located> {
+    let install = platform::install_dir().filter(|_| !cfg!(debug_assertions));
+    data_dir::locate(&data_dir::Places {
+        home,
+        install: install.as_deref(),
+        protected: &platform::protected_dirs(),
+    })
 }
 
 /// The backend this build signs in to. A build made without it works fully

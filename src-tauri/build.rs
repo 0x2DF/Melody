@@ -75,6 +75,7 @@ const COMMANDS: &[&str] = &[
     "cache_unpin",
     "cache_clear",
     "cache_set_location",
+    "data_location_get",
 ];
 
 fn main() {

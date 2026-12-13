@@ -3,10 +3,12 @@
 mod app_icon;
 mod file_dialogs;
 mod folder_picker;
+mod folders;
 mod library_fs;
 mod playback;
 mod secrets;
 
+pub use folders::{fatal, install_dir, protected_dirs};
 pub use library_fs::DesktopFs;
 
 use std::sync::Arc;

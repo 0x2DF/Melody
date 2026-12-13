@@ -501,6 +501,7 @@ The same views adapt to a phone layout:
    - **Sources:** catalog sources and preset source visibility. Registered only.
    - **Offline cache:** location, size limit, keep what is played, clear. Registered only.
    - **Recommendations:** on/off. Registered only.
+   - **Data:** where the data is kept, and why when it is not beside the app.
    - **Account:** profile, sign out, delete account.
    - **Shortcuts:** keyboard shortcuts.
    - **Reset:** restore all settings to defaults.
@@ -508,6 +509,22 @@ The same views adapt to a phone layout:
 3. Resetting to defaults SHALL require confirmation and SHALL NOT delete playlists or scan folders.
 4. The running window's title bar, taskbar button and task switcher entry SHALL show the app icon under Evergreen and the skin's own icon under every other skin. The installed executable and its shortcuts keep the app icon. Settings SHALL show each skin with its own icon.
 5. Every skin SHALL meet WCAG 2.1 AA contrast.
+
+---
+
+### Requirement 21 – Data Location
+**User Story:** As a user, I want Melody's data kept where I install it, so that I choose which drive holds it.
+
+**Acceptance Criteria:**
+1. The system SHALL keep the library database, logs, artwork, avatars and the default offline cache in the `data` folder inside the install folder. Choosing the install folder chooses where the data is.
+2. WHEN data exists in the per-user app data folder or in an earlier install folder THEN the system SHALL move it to the current install folder without losing playlists, favorites, settings or history, and keep what it moved from as a backup.
+3. Credentials and tokens SHALL stay in the operating-system credential store.
+
+**Edge Cases:**
+- IF the install folder needs administrator rights to write to (such as under Program Files) THEN the system SHALL keep the data where it is, or in the per-user app data folder on a new install, and say so in Settings.
+- IF moving the data fails THEN the system SHALL keep using it where it was, say so, and try again at the next start.
+- IF data that existed cannot be found, such as on a missing drive, THEN the system SHALL explain this and not start. It SHALL NOT start with an empty library.
+- Uninstalling or updating the app SHALL leave the data folder in place.
 
 ---
 

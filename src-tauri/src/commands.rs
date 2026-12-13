@@ -6,8 +6,8 @@ use melody_core::cache::{self, Cache};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, ExploreTracks, Feature,
-    FolderListing, Lyrics, ManifestSummary, NewSource, PlayScope, PlayerState, Playlist,
+    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, DataLocation, ExploreTracks,
+    Feature, FolderListing, Lyrics, ManifestSummary, NewSource, PlayScope, PlayerState, Playlist,
     PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder,
     ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Source, SourceChange, Track,
     TrackPage, TrackQuery,
@@ -750,4 +750,10 @@ pub async fn cache_set_location(
         cache.status()
     })
     .await
+}
+
+/// Where the data is, and why when it is not beside the app.
+#[tauri::command]
+pub async fn data_location_get(location: State<'_, DataLocation>) -> Result<DataLocation> {
+    Ok(location.inner().clone())
 }

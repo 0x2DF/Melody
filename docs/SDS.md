@@ -342,6 +342,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Jam | `jam_start`, `jam_end`, `jam_join(code)`, `jam_leave`, `jam_add(ref)`, `jam_remove(entryId)`, `jam_move`, `jam_kick(userId)`, `jam_host_library(query)` | `jam:state`, `jam:transfer`, `jam:ended` |
 | Auth & account | `auth_state` (never returns tokens), `auth_sign_up`, `auth_sign_in_password`, `auth_sign_in_magic_link`, `auth_sign_in_google`, `auth_sign_out`, `account_update(displayName)`, `account_set_avatar`, `account_delete` | `auth:changed`, `auth:error` |
 | Settings | `settings_get`, `settings_set(key, value)`, `settings_reset` | `settings:changed` |
+| Data folder | `data_location_get` (the folder, and why it is not beside the app) | — |
 
 Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3. Library artwork is addressed as `<artwork id>-<size>`, and the signed-in user's avatar as `avatar_<id>`.
 
@@ -713,8 +714,8 @@ type JamServerMsg =
 | `catalog_sources`, `manifest_generation`, `offline_cache`, `online_lyrics`, `radio` | Client only: these call user-owned or public services directly, so the core enforces them |
 
 ### 6.15 Offline Cache
-- **Location:** `<app_data>/cache` by default, or `Melody cache` inside the folder the user chooses. Copies are `tracks/<track id>`, written to a `.part` file and renamed when complete. `stream/` holds the files of tracks being streamed and is emptied at startup. Changing the location moves the copies; one that cannot be moved stays where it was.
-- **Index:** the `offline_cache` table, with each file's path, `pinned`, `size`, `last_played_at` and `complete`. `offline_pins` holds the tracks, albums and playlists marked for offline use; the pinned tracks follow changes to them.
+- **Location:** `<data>/cache` (§8.3) by default, or `Melody cache` inside the folder the user chooses. Copies are `tracks/<track id>`, written to a `.part` file and renamed when complete. `stream/` holds the files of tracks being streamed and is emptied at startup. Changing the location moves the copies; one that cannot be moved stays where it was.
+- **Index:** the `offline_cache` table, with each file's path (relative to the default folder for a copy in it, so the data folder can move), `pinned`, `size`, `last_played_at` and `complete`. `offline_pins` holds the tracks, albums and playlists marked for offline use; the pinned tracks follow changes to them.
 - **Filling:** pinned items download in the background, 2 at a time, resumable via range requests and retried after a failure. Unpinned tracks are kept when fully streamed during playback, if the setting is on.
 - **Eviction:** when usage exceeds the limit, unpinned entries are removed in least-recently-played order. Pinned entries are never evicted; the user is notified once when a pin cannot fit (`cache:error`).
 - **Removal:** unpinning leaves the copy as ordinary cache. Clearing deletes every copy and unpins everything. Removing a source deletes its copies.
@@ -898,7 +899,7 @@ interface AuthState {
 
 ## 8. Storage
 
-### 8.1 Local SQLite (`<app_data>/melody.db`, WAL mode)
+### 8.1 Local SQLite (`<data>/melody.db`, WAL mode)
 - **Access:** one writer thread owns the only writing connection; reads use a pool of read-only connections.
 - **Migrations:** each table is added by the migration for the first feature that uses it.
 
@@ -1005,7 +1006,18 @@ create table rate_limits (
 
 **Type generation:** run `supabase gen types typescript > supabase/functions/_shared/database.types.ts` and commit the output as UTF-8.
 
-### 8.3 Edge Function Secrets
+### 8.3 Data Folder
+`<data>` holds `melody.db`, `logs/`, `artwork/`, `avatars/` and `cache/`. The core's `data_dir` module resolves it at startup, before anything is opened.
+
+- **Where:** `data` inside the folder of the executable. `<app_data>` (Tauri's per-user app data folder) is used instead by development builds, on platforms other than Windows, and when the install folder cannot be written to: it is under `ProgramFiles` or the Windows folder, or a test write fails. The MSI installer's default is under Program Files; the NSIS installer's default, `%LOCALAPPDATA%/Melody`, is not.
+- **Pointer:** `<app_data>/location.json` records the folder last used, so an install elsewhere finds the data. A folder holding `melody.db` holds a live library.
+- **Which data:** the recorded folder; failing that, the install folder's own `data`; failing that, `<app_data>`.
+- **Move:** everything is copied to `data.moving`; the database through SQLite's backup API, so the write-ahead log is included, and checked with `quick_check`. Absolute paths into the old folder are rewritten (`offline_cache.path`, `cache.location`). A `data` folder already in the way is renamed `data.previous-<time>`. The staging folder is renamed to `data`, the pointer is written, and the old database is renamed `melody.db.moved`. The other old files stay. A failure before the pointer is written leaves the old folder in use. The move runs before the window loads.
+- **Not found:** if the recorded folder has no library and neither does the install folder, or only a `melody.db.moved` shows that there was one, the app shows a dialog and exits. It does the same for a damaged pointer and for a database that cannot be opened.
+- **Uninstall:** both installers remove only the files they installed, so `data` stays. The NSIS uninstaller's option to delete app data removes `<app_data>`, not `data`.
+- **Outside `<data>`:** credentials (OS credential store) and the WebView's own profile.
+
+### 8.4 Edge Function Secrets
 `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN` (optional, for higher rate limits), `JAM_TICKET_PRIVATE_KEY`.
 
 ---
@@ -1104,7 +1116,7 @@ interface AppError {
 | Auth | Bad credentials, expired session | Message from Supabase; on a rejected refresh fall back to Unregistered features with a sign-in prompt; when unreachable, apply §6.14 Offline |
 
 - Transient failures appear as toasts. View-level failures render inline empty or error states, like the v1 `error.tsx` pattern. A persistent offline indicator appears in the sidebar footer while the operating system reports no network connection.
-- The core logs to a rotating file at `<app_data>/logs`. Logs carry no tokens or credentials.
+- The core logs to a rotating file at `<data>/logs`. Logs carry no tokens or credentials.
 
 ---
 
@@ -1150,6 +1162,7 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
   - Tag parsing and fallbacks.
   - Normalisation, `track_key` and duration tolerance.
   - Move detection and reference resolution.
+  - Data folder: moving it, a failed move, a missing library and a protected install folder.
   - Queue operations (replace/add, shuffle restore, duplicates, removal of the current entry, limits).
   - Playlist ordering and limits.
   - LRC parser.

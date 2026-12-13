@@ -276,3 +276,32 @@ describe('skins', () => {
     expect(localStorage.getItem('melody.skin')).toBe('phosphor')
   })
 })
+
+describe('data location', () => {
+  it('shows where the data is', async () => {
+    renderAt('/settings')
+
+    const data = await screen.findByRole('region', { name: 'Data settings' })
+    expect(await within(data).findByText('C:/Melody/data')).toBeInTheDocument()
+    expect(within(data).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says why the data is not beside the app', async () => {
+    renderAt('/settings', {
+      ...base(),
+      dataLocation: { path: 'C:/Users/me/AppData/Roaming', notice: 'notWritable' },
+    })
+
+    const data = await screen.findByRole('region', { name: 'Data settings' })
+    expect(await within(data).findByRole('alert')).toHaveTextContent('cannot write')
+  })
+
+  it('announces a move that failed', async () => {
+    renderAt('/', {
+      ...base(),
+      dataLocation: { path: 'C:/Users/me/AppData/Roaming', notice: 'moveFailed' },
+    })
+
+    expect(await screen.findByText(/could not be moved beside Melody/)).toBeInTheDocument()
+  })
+})
