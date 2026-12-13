@@ -1,5 +1,6 @@
 //! Each skin's icon on the running window, so on its title bar, taskbar button
-//! and Alt+Tab entry. The executable and its shortcuts keep their own.
+//! and Alt+Tab entry. Evergreen, the default skin, shows the app's own icon,
+//! which the executable and its shortcuts also carry.
 
 use melody_core::error::{AppError, Result};
 use melody_core::platform::AppIcon;
@@ -8,7 +9,7 @@ use tauri::AppHandle;
 
 /// In the order of [`SKINS`].
 const ICONS: [&[u8]; SKINS.len()] = [
-    include_bytes!("../../icons/skins/evergreen.png"),
+    include_bytes!("../../icons/128x128@2x.png"),
     include_bytes!("../../icons/skins/liner.png"),
     include_bytes!("../../icons/skins/phosphor.png"),
     include_bytes!("../../icons/skins/tidepool.png"),

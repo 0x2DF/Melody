@@ -185,7 +185,9 @@ Every visual choice is a `--melody-*` CSS variable, mapped into Tailwind. Compon
 
 Fonts are open-licence `@fontsource` packages bundled with the app; the CSP allows no remote fonts. The chosen skin is the `ui.skin` setting, which the core validates. `useSkin` sets `data-skin` on the document element and keeps a copy in `localStorage`, used only to paint the next start before the settings arrive.
 
-Each skin has one icon, drawn as `app/src/assets/skins/<id>.svg` (shown in Settings) and rendered to `src-tauri/icons/skins/<id>.png` (256 px) with `pnpm tauri icon <svg> -o <dir> --png 256`. The app crate embeds the PNGs and shows the chosen one through `AppIcon` at startup and on every settings change. The executable and installer use the Evergreen icon.
+The app icon is drawn in `src-tauri/app-icon.svg` and rendered to the bundle icons in `src-tauri/icons/` with `pnpm tauri icon`; the executable and installer use it, and `src-tauri/app-icon.png` is its 1024 px copy.
+
+Each skin has an icon drawn as `app/src/assets/skins/<id>.svg`, shown in Settings. The app crate embeds one PNG per skin and shows the chosen one on the window through `AppIcon` at startup and on every settings change. Evergreen's window icon is the app icon (`icons/128x128@2x.png`); the other skins' are their own drawings rendered to `src-tauri/icons/skins/<id>.png` (256 px) with `pnpm tauri icon <svg> -o <dir> --png 256`.
 
 #### Evergreen tokens
 These are derived from Melody v1.

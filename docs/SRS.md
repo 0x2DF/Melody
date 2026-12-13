@@ -506,7 +506,7 @@ The same views adapt to a phone layout:
    - **Reset:** restore all settings to defaults.
 2. Settings SHALL be saved immediately and survive crashes. An interrupted change SHALL leave the last saved value.
 3. Resetting to defaults SHALL require confirmation and SHALL NOT delete playlists or scan folders.
-4. Each skin SHALL have its own app icon, shown on the running window's title bar, taskbar button and task switcher entry. The installed executable and its shortcuts keep the Evergreen icon.
+4. The running window's title bar, taskbar button and task switcher entry SHALL show the app icon under Evergreen and the skin's own icon under every other skin. The installed executable and its shortcuts keep the app icon. Settings SHALL show each skin with its own icon.
 5. Every skin SHALL meet WCAG 2.1 AA contrast.
 
 ---
