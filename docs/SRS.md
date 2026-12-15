@@ -494,7 +494,7 @@ The same views adapt to a phone layout:
 **User Story:** As a user, I want to configure Melody.
 
 **Acceptance Criteria:**
-1. Settings SHALL include:
+1. Settings SHALL be grouped into tabs, one category shown at a time: Appearance; Library (Library, Data); Playback (Playback, Shortcuts); Sources (Sources, Offline cache); Account (Account, Reset). Settings SHALL include:
    - **Appearance:** the skin, the title bar and the window's transparency, each applied as soon as it is chosen.
    - **Library:** scan folders, rescan, scan report.
    - **Playback:** queue behaviour (replace or add), gapless, volume normalisation (ReplayGain).

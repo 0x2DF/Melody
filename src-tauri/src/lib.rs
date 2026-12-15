@@ -3,9 +3,9 @@ mod artwork;
 mod bench;
 mod commands;
 mod platform;
-mod window;
 #[cfg(test)]
 mod watch_tests;
+mod window;
 
 use std::sync::Arc;
 
