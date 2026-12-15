@@ -263,7 +263,7 @@ const NAV: NavItem[] = [
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
-| Settings | Sections per SRS Requirement 20. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
+| Settings | Sections per SRS Requirement 20, grouped into five tabs (an ARIA tablist with arrow, Home and End key navigation) of which only the chosen one is rendered: Appearance; Library and Data; Playback and Shortcuts; Sources and Offline cache; Account and Reset. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
 | Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play |
 

@@ -118,6 +118,7 @@ describe('explore', () => {
 
   it('hides a preset from Settings', async () => {
     const core = renderAt('/settings', { auth: signedIn(), presets: [jamendo] })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Sources' }))
     const toggle = await screen.findByRole('switch', { name: 'Show Jamendo' })
     expect(toggle).toBeChecked()
     await userEvent.click(toggle)

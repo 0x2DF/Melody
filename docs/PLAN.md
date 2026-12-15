@@ -206,7 +206,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 
 **Goal:** a complete, robust offline player.
 
-- Settings view with Library (scan folder management, rescan, scan report), Playback (queue behaviour, gapless, ReplayGain), Shortcuts and Reset sections. Account, Sources, Offline cache and Recommendations sections are added in their phases.
+- Settings view, in tabs, with Library (scan folder management, rescan, scan report), Playback (queue behaviour, gapless, ReplayGain), Shortcuts and Reset sections. Account, Sources, Offline cache and Recommendations sections are added in their phases.
 - Home view: recently played songs, recently added albums (`files.added_at`), Favorites and 100 Most Played shortcuts.
 - Consistent loading, empty and error states per view; toast conventions; offline indicator in the sidebar footer, following the operating system's network status.
 - Keyboard reachability and accessible names for every control built so far; AA contrast check of the theme.

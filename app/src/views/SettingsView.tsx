@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AccountSettings } from '../components/AccountSettings'
 import { Button } from '../components/Button'
 import { ConfirmModal } from '../components/ConfirmModal'
@@ -143,45 +143,130 @@ function Reset() {
   )
 }
 
+const TABS = [
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'library', label: 'Library' },
+  { id: 'playback', label: 'Playback' },
+  { id: 'sources', label: 'Sources' },
+  { id: 'account', label: 'Account' },
+] as const
+
+type TabId = (typeof TABS)[number]['id']
+
+function Tabs({ active, onChange }: { active: TabId; onChange: (id: TabId) => void }) {
+  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = TABS.length - 1
+    const target =
+      event.key === 'ArrowRight'
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === 'ArrowLeft'
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null
+    if (target === null) return
+    event.preventDefault()
+    onChange(TABS[target].id)
+    document.getElementById(`settings-tab-${TABS[target].id}`)?.focus()
+  }
+  return (
+    <div
+      role="tablist"
+      aria-label="Settings categories"
+      className="border-elevated flex gap-1 border-b px-6"
+    >
+      {TABS.map(({ id, label }, index) => (
+        <button
+          key={id}
+          id={`settings-tab-${id}`}
+          type="button"
+          role="tab"
+          aria-selected={active === id}
+          aria-controls={`settings-panel-${id}`}
+          tabIndex={active === id ? 0 : -1}
+          onClick={() => onChange(id)}
+          onKeyDown={(event) => move(event, index)}
+          className={`-mb-px border-b-2 px-4 py-2 font-semibold ${
+            active === id ? 'border-accent text-fg' : 'text-muted hover:text-fg border-transparent'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function SettingsView() {
   const settings = useSettings()
+  const [tab, setTab] = useState<TabId>('appearance')
   return (
     <>
       <Header title="Settings" />
-      <div className="flex max-w-3xl flex-col gap-10 px-6 pb-8">
-        <Section title="Appearance">
-          {settings.data && <SkinPicker value={settings.data['ui.skin']} />}
-          {settings.data && <WindowLookPicker settings={settings.data} />}
-        </Section>
-        <Section title="Library">
-          <Library />
-        </Section>
-        <Section title="Playback">
-          {settings.data ? (
-            <Playback settings={settings.data} />
-          ) : (
-            <ViewState error={settings.error} onRetry={settings.refetch} />
-          )}
-        </Section>
-        <Section title="Sources">
-          <SourcesSettings />
-          <PresetsSettings />
-        </Section>
-        <Section title="Offline cache">
-          {settings.data && <OfflineSettings settings={settings.data} />}
-        </Section>
-        <Section title="Data">
-          <DataSettings />
-        </Section>
-        <Section title="Account">
-          <AccountSettings />
-        </Section>
-        <Section title="Shortcuts">
-          <Shortcuts />
-        </Section>
-        <Section title="Reset">
-          <Reset />
-        </Section>
+      <Tabs active={tab} onChange={setTab} />
+      <div
+        role="tabpanel"
+        id={`settings-panel-${tab}`}
+        aria-labelledby={`settings-tab-${tab}`}
+        className="flex max-w-3xl flex-col gap-10 px-6 pt-6 pb-8"
+      >
+        {tab === 'appearance' && (
+          <Section title="Appearance">
+            {settings.data && <SkinPicker value={settings.data['ui.skin']} />}
+            {settings.data && <WindowLookPicker settings={settings.data} />}
+          </Section>
+        )}
+        {tab === 'library' && (
+          <>
+            <Section title="Library">
+              <Library />
+            </Section>
+            <Section title="Data">
+              <DataSettings />
+            </Section>
+          </>
+        )}
+        {tab === 'playback' && (
+          <>
+            <Section title="Playback">
+              {settings.data ? (
+                <Playback settings={settings.data} />
+              ) : (
+                <ViewState error={settings.error} onRetry={settings.refetch} />
+              )}
+            </Section>
+            <Section title="Shortcuts">
+              <Shortcuts />
+            </Section>
+          </>
+        )}
+        {tab === 'sources' && (
+          <>
+            <Section title="Sources">
+              <SourcesSettings />
+              <PresetsSettings />
+            </Section>
+            <Section title="Offline cache">
+              {settings.data && <OfflineSettings settings={settings.data} />}
+            </Section>
+          </>
+        )}
+        {tab === 'account' && (
+          <>
+            <Section title="Account">
+              <AccountSettings />
+            </Section>
+            <Section title="Reset">
+              <Reset />
+            </Section>
+          </>
+        )}
       </div>
     </>
   )

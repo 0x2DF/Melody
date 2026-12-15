@@ -36,6 +36,7 @@ const sent = (core: ReturnType<typeof createMockTransport>, name: string) =>
 describe('sources', () => {
   it('asks a signed-out user to sign in', async () => {
     renderAt('/settings', {})
+    await userEvent.click(await screen.findByRole('tab', { name: 'Sources' }))
     const section = await screen.findByRole('region', { name: 'Sources settings' })
     expect(await within(section).findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     expect(within(section).queryByRole('button', { name: 'Add source' })).not.toBeInTheDocument()
@@ -43,6 +44,7 @@ describe('sources', () => {
 
   it('adds a Subsonic server, showing the rights notice', async () => {
     const core = renderAt('/settings', { auth: signedIn() })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Sources' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Add source' }))
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/right to use/)).toBeInTheDocument()
@@ -73,6 +75,7 @@ describe('sources', () => {
       message: 'The source refused the sign-in.',
     })
     const core = renderAt('/settings', { auth: signedIn(), sources: [source] })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Sources' }))
     expect(await screen.findByText('Sign-in refused')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Remove Home NAS' }))
     expect(sent(core, 'source_remove')).toEqual([])
@@ -98,6 +101,7 @@ describe('offline', () => {
 
   it('sets the size limit and clears after confirming', async () => {
     const core = renderAt('/settings', {})
+    await userEvent.click(await screen.findByRole('tab', { name: 'Sources' }))
     const limit = await screen.findByLabelText('Size limit')
     expect(limit).toHaveDisplayValue('5 GB')
     await userEvent.selectOptions(limit, 'No limit')

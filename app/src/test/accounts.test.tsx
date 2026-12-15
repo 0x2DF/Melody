@@ -24,7 +24,10 @@ const argsOf = (core: ReturnType<typeof createMockTransport>, name: string) =>
   core.calls.filter(({ command }) => command === name).map(({ args }) => args)
 
 const main = () => screen.getByRole('main')
-const account = () => screen.findByRole('region', { name: 'Account settings' })
+const account = async () => {
+  await userEvent.click(await screen.findByRole('tab', { name: 'Account' }))
+  return screen.findByRole('region', { name: 'Account settings' })
+}
 
 describe('gates', () => {
   it.each([

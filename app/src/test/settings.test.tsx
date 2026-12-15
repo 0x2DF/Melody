@@ -121,6 +121,7 @@ describe('settings', () => {
   it('changes how playback behaves', async () => {
     const { core } = renderAt('/settings')
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Playback' }))
     await userEvent.click(await screen.findByRole('radio', { name: 'Add to the queue' }))
     await userEvent.click(screen.getByRole('switch', { name: 'Gapless playback' }))
     await userEvent.click(screen.getByRole('switch', { name: 'Volume normalisation' }))
@@ -138,17 +139,43 @@ describe('settings', () => {
   it('manages the scan folders and lists the shortcuts', async () => {
     const { core } = renderAt('/settings')
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Library' }))
     const library = await screen.findByRole('region', { name: 'Library settings' })
     await userEvent.click(await within(library).findByRole('button', { name: 'Rescan' }))
     expect(calls(core, 'scan_start')).toHaveLength(1)
     expect(within(library).getByRole('link', { name: 'Scan report' })).toBeInTheDocument()
     expect(within(library).getByRole('button', { name: 'Remove Music' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Playback' }))
     expect(screen.getByRole('cell', { name: 'Play or pause' })).toBeInTheDocument()
+  })
+
+  it('shows one category at a time, and moves between them by keyboard', async () => {
+    const user = userEvent.setup()
+    renderAt('/settings')
+
+    const appearance = await screen.findByRole('tab', { name: 'Appearance' })
+    expect(appearance).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('region', { name: 'Appearance settings' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Library settings' })).not.toBeInTheDocument()
+
+    appearance.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Library' })).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: 'Library' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Data settings' })).toBeInTheDocument()
+
+    await user.keyboard('{End}')
+    expect(screen.getByRole('tab', { name: 'Account' })).toHaveFocus()
+    expect(screen.getByRole('region', { name: 'Reset settings' })).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveFocus()
   })
 
   it('resets only once confirmed', async () => {
     const { core } = renderAt('/settings')
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Account' }))
     await userEvent.click(screen.getByRole('button', { name: 'Reset settings' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(calls(core, 'settings_reset')).toHaveLength(0)
@@ -337,6 +364,7 @@ describe('data location', () => {
   it('shows where the data is', async () => {
     renderAt('/settings')
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Library' }))
     const data = await screen.findByRole('region', { name: 'Data settings' })
     expect(await within(data).findByText('C:/Melody/data')).toBeInTheDocument()
     expect(within(data).queryByRole('alert')).not.toBeInTheDocument()
@@ -348,6 +376,7 @@ describe('data location', () => {
       dataLocation: { path: 'C:/Users/me/AppData/Roaming', notice: 'notWritable' },
     })
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Library' }))
     const data = await screen.findByRole('region', { name: 'Data settings' })
     expect(await within(data).findByRole('alert')).toHaveTextContent('cannot write')
   })
