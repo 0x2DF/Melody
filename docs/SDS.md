@@ -319,6 +319,13 @@ Active while the Melody window has focus and the user is not typing, in a menu o
 | Shift + Right / Left | Seek 10 s forward / back |
 | Ctrl + Up / Down | Volume up / down 5% |
 
+### 4.8 Mini Player
+The mini player is a second Tauri window, `mini`, which the app crate's `window` module creates on `mini_player_open`: 400 × 220 logical pixels, frameless, transparent, always on top, not resizable or maximizable. It loads the same UI at the `/mini` route, which `routes.tsx` keeps outside `Layout`, so it has no sidebar, title bar or modals. The `main` capability lists both windows, so the mini player may call the same commands and listen to the same events.
+
+`MiniPlayer` renders the page: art, title and artist, `SeekBar`, `TransportControls`, `VolumeControl` and the next entry of the queue, all from the player and queue stores that `player:state`, `player:position` and `queue:changed` keep current. It subscribes to those events itself and to nothing else, so sign-in prompts and scan notices stay with the main window. The core owns all state, so a change made in either window reaches both through the events. `useSkin` gives the page the skin and transparency; the background is dragged through `data-tauri-drag-region` on the panel and its text. Its one window button, Back to Melody, calls `mini_player_close`.
+
+`window::open_mini` brings an existing mini player to the front, or builds one, places it, applies the material of the current transparency and minimizes the main window. `window::on_event` keeps the two together: when the mini player is about to close it writes its outer position to the `ui.miniPlayerPosition` setting (`x,y` in screen pixels, empty until set); once it is gone the main window is unminimized, shown and focused; when the main window is destroyed the mini player is destroyed with it. Opening reads the setting back and uses it only when the point is on one of the screens, and otherwise centres the window. `window::apply` sets the Mica or Acrylic material on both windows.
+
 ---
 
 ## 5. IPC Contract
@@ -345,6 +352,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Auth & account | `auth_state` (never returns tokens), `auth_sign_up`, `auth_sign_in_password`, `auth_sign_in_magic_link`, `auth_sign_in_google`, `auth_sign_out`, `account_update(displayName)`, `account_set_avatar`, `account_delete` | `auth:changed`, `auth:error` |
 | Settings | `settings_get`, `settings_set(key, value)`, `settings_reset` | `settings:changed` |
 | Data folder | `data_location_get` (the folder, and why it is not beside the app) | — |
+| Mini player | `mini_player_open`, `mini_player_close` | — |
 
 Images do not cross IPC. The WebView loads artwork, avatars and station icons from the `melodyimg` custom URI scheme, which the core serves from its caches and fetches under the rules in §6.3. Library artwork is addressed as `<artwork id>-<size>`, and the signed-in user's avatar as `avatar_<id>`.
 

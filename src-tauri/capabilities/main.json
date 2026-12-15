@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "What the main window may call: Melody's commands and event subscription.",
-  "windows": ["main"],
+  "description": "What the main window and the mini player may call: Melody's commands and event subscription.",
+  "windows": ["main", "mini"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
@@ -87,6 +87,8 @@
     "allow-cache-unpin",
     "allow-cache-clear",
     "allow-cache-set-location",
-    "allow-data-location-get"
+    "allow-data-location-get",
+    "allow-mini-player-open",
+    "allow-mini-player-close"
   ]
 }

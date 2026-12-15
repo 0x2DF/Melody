@@ -757,3 +757,20 @@ pub async fn cache_set_location(
 pub async fn data_location_get(location: State<'_, DataLocation>) -> Result<DataLocation> {
     Ok(location.inner().clone())
 }
+
+/// Shows the mini player and puts the main window away.
+#[tauri::command]
+pub async fn mini_player_open(app: AppHandle) -> Result<()> {
+    crate::window::open_mini(&app).map_err(window_error)
+}
+
+/// Closes the mini player and brings the main window back.
+#[tauri::command]
+pub async fn mini_player_close(app: AppHandle) -> Result<()> {
+    crate::window::close_mini(&app).map_err(window_error)
+}
+
+fn window_error(error: tauri::Error) -> AppError {
+    tracing::error!(%error, "could not change the mini player");
+    AppError::new("WINDOW", "Could not change the mini player.")
+}

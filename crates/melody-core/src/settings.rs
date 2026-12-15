@@ -50,6 +50,10 @@ pub struct SettingsValues {
     /// One of [`TRANSPARENCIES`].
     #[serde(rename = "ui.transparency")]
     pub transparency: String,
+    /// Where the mini player was last left, as `x,y` in screen pixels; empty
+    /// until it has been moved.
+    #[serde(rename = "ui.miniPlayerPosition")]
+    pub mini_player_position: String,
 }
 
 /// The setting holding the chosen skin.
@@ -77,6 +81,9 @@ pub const TITLE_BARS: [&str; 4] = ["slim", "glass", "bold", "system"];
 /// The setting holding the window transparency.
 pub const TRANSPARENCY: &str = "ui.transparency";
 
+/// The setting holding where the mini player window was left.
+pub const MINI_PLAYER_POSITION: &str = "ui.miniPlayerPosition";
+
 /// How much of the desktop shows through, the first being the default. `mica` and
 /// `acrylic` are the operating system's materials; `glass` and `clear` only make
 /// the window's own colours see-through.
@@ -98,6 +105,7 @@ fn defaults() -> Map<String, Value> {
         (SKIN, json!(SKINS[0])),
         (TITLE_BAR, json!(TITLE_BARS[0])),
         (TRANSPARENCY, json!(TRANSPARENCIES[0])),
+        (MINI_PLAYER_POSITION, json!("")),
     ]
     .into_iter()
     .map(|(key, value)| (key.to_owned(), value))

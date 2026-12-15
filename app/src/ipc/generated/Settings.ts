@@ -24,4 +24,9 @@ export type Settings = { "playback.queueBehaviour": QueueBehaviour, "playback.ga
 /**
  * One of [`TRANSPARENCIES`].
  */
-"ui.transparency": string, };
+"ui.transparency": string, 
+/**
+ * Where the mini player was last left, as `x,y` in screen pixels; empty
+ * until it has been moved.
+ */
+"ui.miniPlayerPosition": string, };
