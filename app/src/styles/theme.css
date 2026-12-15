@@ -115,6 +115,12 @@ body,
   height: 100%;
 }
 
+/* A slim scrollbar in the skin's text colour, without the system's arrow buttons. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--melody-text) 35%, transparent) transparent;
+}
+
 body {
   background:
     var(--melody-window-image),
