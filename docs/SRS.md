@@ -101,6 +101,7 @@ When an Unregistered user opens a gated view, the system SHALL show a sign-in sp
    - **Centre:** shuffle, previous, play/pause, next, repeat, and a seek bar with elapsed and total time.
    - **Right:** lyrics, current queue, volume with mute, and an options menu.
 4. **Overlays:** Detailed Track View, Current Queue View, and modals (sign in, add source, create playlist, autofill, Jam join).
+5. **Mini player** (desktop; a window of its own, opened from the player bar): art, title and artist, a seek bar, shuffle, previous, play/pause, next, repeat, volume with mute, the next track in the queue, and a button back to the main window (Requirement 22).
 
 ### 3.3 Future Android Layout
 The same views adapt to a phone layout:
@@ -527,6 +528,23 @@ The same views adapt to a phone layout:
 - IF moving the data fails THEN the system SHALL keep using it where it was, say so, and try again at the next start.
 - IF data that existed cannot be found, such as on a missing drive, THEN the system SHALL explain this and not start. It SHALL NOT start with an empty library.
 - Uninstalling or updating the app SHALL leave the data folder in place.
+
+---
+
+### Requirement 22 – Mini Player
+**User Story:** As a user, I want a small window with the basic controls and what is playing, so that I can control music while working in other windows.
+
+**Acceptance Criteria:**
+1. The player bar SHALL have a Mini player button that opens a small window and minimizes the main window.
+2. The mini player SHALL show the current track's art, title and artist, a seek bar with elapsed and total time, shuffle, previous, play/pause, next, repeat, volume with mute, and the title and artist of the next track in the queue (or that none follows).
+3. The mini player SHALL stay above other windows, have no frame, move when dragged by its background or text, and not be resizable. It SHALL take the chosen skin and transparency.
+4. The mini player SHALL stay in step with the main window: a change made in either appears in both.
+5. WHEN the user presses Back to Melody, or closes the mini player another way, THEN the system SHALL close it and bring the main window back.
+6. WHEN the mini player is opened again THEN it SHALL be where it was left, or in the middle of the screen when that place is no longer on a screen.
+7. WHEN the main window is closed THEN the mini player SHALL close with it.
+
+**Edge Cases:**
+- WHEN nothing is playing THEN the mini player SHALL show only "Nothing playing" and the button back to the main window.
 
 ---
 

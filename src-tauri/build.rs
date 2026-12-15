@@ -76,6 +76,8 @@ const COMMANDS: &[&str] = &[
     "cache_clear",
     "cache_set_location",
     "data_location_get",
+    "mini_player_open",
+    "mini_player_close",
 ];
 
 fn main() {

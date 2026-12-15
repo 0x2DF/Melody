@@ -20,6 +20,7 @@ export const defaultSettings: Settings = {
   'ui.skin': 'evergreen',
   'ui.titleBar': 'slim',
   'ui.transparency': 'off',
+  'ui.miniPlayerPosition': '',
 }
 
 export const mockTrack = (id: string, overrides: Partial<Track> = {}): Track => ({
@@ -287,6 +288,8 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     explore_genres: () => ['jazz', 'rock'],
     explore_genre: () => ({ tracks: library.tracks, unreachable: library.unreachable }),
     sources_recent_albums: () => library.sourceAlbums,
+    mini_player_open: () => undefined,
+    mini_player_close: () => undefined,
     player_get: () => library.player,
     queue_get: () => library.queue,
     queue_move: () => {

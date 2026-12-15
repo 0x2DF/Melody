@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
+import { MiniPlayer } from './components/MiniPlayer'
 import type { Feature } from './ipc/auth'
 import { AlbumsView } from './views/AlbumsView'
 import { AlbumView } from './views/AlbumView'
@@ -41,6 +42,8 @@ export const VIEWS = [
 ]
 
 export const routes: RouteObject[] = [
+  // The mini player is a window of its own, without the main window's layout.
+  { path: '/mini', element: <MiniPlayer /> },
   {
     element: <Layout />,
     children: [

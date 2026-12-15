@@ -1,7 +1,8 @@
 import { IoList } from 'react-icons/io5'
-import { TbMicrophone2 } from 'react-icons/tb'
+import { TbMicrophone2, TbPictureInPicture } from 'react-icons/tb'
 import { useNavigate } from 'react-router'
 import { queueClear, queueRemove, type PlayerState, type QueueItem } from '../ipc/player'
+import { miniPlayerOpen } from '../ipc/window'
 import { run } from '../run'
 import { useUiStore } from '../stores/ui'
 import { ActionMenu } from './ActionMenu'
@@ -50,6 +51,11 @@ export function PlayerBar({ player, current }: { player: PlayerState; current: Q
           onClick={() => setQueueOpen(!queueOpen)}
         />
         <VolumeControl player={player} />
+        <IconButton
+          label="Mini player"
+          icon={TbPictureInPicture}
+          onClick={() => run(miniPlayerOpen())}
+        />
         <ActionMenu
           label="More options"
           actions={[

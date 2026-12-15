@@ -41,6 +41,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(artwork::SCHEME, artwork::serve)
+        .on_window_event(window::on_event)
         .setup(|app| {
             let located = locate_data(&app.path().app_data_dir()?)
                 .unwrap_or_else(|error| platform::fatal(&error.message));
@@ -192,7 +193,9 @@ pub fn run() {
             commands::cache_unpin,
             commands::cache_clear,
             commands::cache_set_location,
-            commands::data_location_get
+            commands::data_location_get,
+            commands::mini_player_open,
+            commands::mini_player_close
         ])
         .build(tauri::generate_context!())
         .expect("error while running Melody")

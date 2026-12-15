@@ -429,6 +429,7 @@ Checks by hand in the running app:
 - An icon for each skin, shown in Settings and on the running window and taskbar; under Evergreen the window shows the app icon.
 - Settings → Appearance: choose a skin; `ui.skin` setting.
 - A custom title bar in three styles (or the system's) with minimize, full screen and exit, and window transparency from solid to Mica, Acrylic and see-through; `ui.titleBar` and `ui.transparency` settings.
+- A mini player: a small, frameless, always-on-top second window with the current track, seek bar, transport, volume and the next track, opened from the player bar and remembering its place (`mini_player_open`, `mini_player_close`, `ui.miniPlayerPosition`; SRS Requirement 22, SDS §4.8).
 - Contrast tests over every skin.
 
 Views added by later phases are built from the same tokens and checked in every skin.
