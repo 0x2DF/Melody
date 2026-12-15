@@ -16,6 +16,19 @@ import { setTransport } from '../ipc/transport'
 import { createQueryClient } from '../queryClient'
 import { routes, VIEWS } from '../routes'
 
+const windowApi = vi.hoisted(() => ({
+  minimize: vi.fn(() => Promise.resolve()),
+  close: vi.fn(() => Promise.resolve()),
+  isFullscreen: vi.fn(() => Promise.resolve(false)),
+  setFullscreen: vi.fn(() => Promise.resolve()),
+}))
+vi.mock('../ipc/window', () => ({
+  windowMinimize: windowApi.minimize,
+  windowClose: windowApi.close,
+  windowIsFullscreen: windowApi.isFullscreen,
+  windowSetFullscreen: windowApi.setFullscreen,
+}))
+
 const one = mockTrack('1', { title: 'So What' })
 const album = {
   id: 'album',
@@ -274,6 +287,49 @@ describe('skins', () => {
     await waitFor(() => expect(document.documentElement.dataset.skin).toBe('phosphor'))
     expect(screen.getByRole('radio', { name: 'Phosphor' })).toBeChecked()
     expect(localStorage.getItem('melody.skin')).toBe('phosphor')
+  })
+})
+
+describe('window look', () => {
+  it('applies a chosen title bar and transparency as soon as they are picked', async () => {
+    const user = userEvent.setup()
+    const { core } = renderAt('/settings')
+
+    const bars = await screen.findByRole('group', { name: 'Title bar' })
+    await user.click(within(bars).getByRole('radio', { name: 'Glass' }))
+    const levels = screen.getByRole('group', { name: 'Transparency' })
+    await user.click(within(levels).getByRole('radio', { name: 'Clear' }))
+
+    expect(calls(core, 'settings_set').map(({ args }) => args)).toEqual([
+      { key: 'ui.titleBar', value: 'glass' },
+      { key: 'ui.transparency', value: 'clear' },
+    ])
+    await waitFor(() => expect(document.documentElement.dataset.titleBar).toBe('glass'))
+    expect(document.documentElement.dataset.transparency).toBe('clear')
+  })
+
+  it('has minimize, full screen and exit buttons in its own title bar', async () => {
+    const user = userEvent.setup()
+    renderAt('/settings')
+
+    const bar = await screen.findByRole('banner', { name: 'Window' })
+    await user.click(within(bar).getByRole('button', { name: 'Minimize' }))
+    await user.click(within(bar).getByRole('button', { name: 'Full screen' }))
+    expect(windowApi.minimize).toHaveBeenCalled()
+    expect(windowApi.setFullscreen).toHaveBeenCalledWith(true)
+    expect(within(bar).getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument()
+    await user.click(within(bar).getByRole('button', { name: 'Exit' }))
+    expect(windowApi.close).toHaveBeenCalled()
+  })
+
+  it('leaves the title bar to the system when asked', async () => {
+    const user = userEvent.setup()
+    renderAt('/settings')
+
+    const bars = await screen.findByRole('group', { name: 'Title bar' })
+    expect(screen.getByRole('banner', { name: 'Window' })).toBeInTheDocument()
+    await user.click(within(bars).getByRole('radio', { name: 'System' }))
+    await waitFor(() => expect(screen.queryByRole('banner', { name: 'Window' })).toBeNull())
   })
 })
 

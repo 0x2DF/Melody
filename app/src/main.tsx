@@ -16,8 +16,10 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { createQueryClient } from './queryClient'
 import { routes } from './routes'
 import { applyCachedSkin } from './skins'
+import { applyCachedWindowLook } from './windowLook'
 
 applyCachedSkin()
+applyCachedWindowLook()
 const queryClient = createQueryClient()
 const router = createBrowserRouter(routes)
 

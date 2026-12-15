@@ -38,6 +38,9 @@ import { useListVirtualizer } from './useListVirtualizer'
 const ROW_HEIGHT = 56
 const GRID =
   'grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_5rem_2.25rem_2rem_4rem_2.25rem] @2xl:grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_5rem_2.25rem_2rem_4rem_2.25rem]'
+/** With a column for how many times each track was played. */
+const GRID_PLAYS =
+  'grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_5rem_2.25rem_2rem_4rem_4rem_2.25rem] @2xl:grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_5rem_2.25rem_2rem_4rem_4rem_2.25rem]'
 const wide = 'hidden @2xl:flex'
 
 interface RowProps {
@@ -46,11 +49,13 @@ interface RowProps {
   top: number
   playlistId: string
   editable: boolean
+  /** Whether each entry says how many times it was played. */
+  counted: boolean
   /** Asks before removing, for the last entry. */
   onRemove: (item: PlaylistItem) => void
 }
 
-function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
+function Row({ item, index, top, playlistId, editable, counted, onRemove }: RowProps) {
   const navigate = useNavigate()
   const offline = useOfflineActions()
   const { track } = item
@@ -80,7 +85,7 @@ function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
         style={{ transform: CSS.Translate.toString(transform), transition, height: ROW_HEIGHT }}
         className={cn(
           'group text-muted hover:bg-hover grid items-center gap-4 rounded-md px-4 text-sm',
-          GRID,
+          counted ? GRID_PLAYS : GRID,
           track.availability === 'unavailable' && 'opacity-75',
         )}
       >
@@ -151,6 +156,11 @@ function Row({ item, index, top, playlistId, editable, onRemove }: RowProps) {
         <div role="cell">
           <AvailabilityIndicator availability={track.availability} />
         </div>
+        {counted && (
+          <div role="cell" className="text-right tabular-nums">
+            {item.plays}
+          </div>
+        )}
         <div role="cell" className="text-right tabular-nums">
           {track.durationMs !== undefined && formatDuration(track.durationMs)}
         </div>
@@ -197,6 +207,7 @@ export function PlaylistTable({
   const client = useQueryClient()
   const { items, playlist } = detail
   const editable = playlist.kind !== 'most_played'
+  const counted = playlist.kind === 'most_played'
   const [dragged, setDragged] = useState<string>()
   const held = items.findIndex((item) => item.id === dragged)
   const { listRef, virtualizer, margin } = useListVirtualizer(items.length, ROW_HEIGHT, held)
@@ -232,7 +243,7 @@ export function PlaylistTable({
           role="row"
           className={cn(
             'text-muted border-elevated grid items-center gap-4 border-b px-4 py-2 text-sm',
-            GRID,
+            counted ? GRID_PLAYS : GRID,
           )}
         >
           <div role="columnheader" aria-label="Reorder" />
@@ -245,6 +256,11 @@ export function PlaylistTable({
           <div role="columnheader">Source</div>
           <div role="columnheader" aria-label="Favorite" />
           <div role="columnheader" aria-label="Availability" />
+          {counted && (
+            <div role="columnheader" className="text-right">
+              Plays
+            </div>
+          )}
           <div role="columnheader" className="text-right">
             Time
           </div>
@@ -276,6 +292,7 @@ export function PlaylistTable({
                 top={row.start - margin}
                 playlistId={playlist.id}
                 editable={editable}
+                counted={counted}
                 onRemove={onRemove}
               />
             ))}

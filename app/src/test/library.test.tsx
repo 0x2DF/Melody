@@ -132,9 +132,31 @@ describe('library views', () => {
     })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Expand Music' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Jazz' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Jazz/ }))
 
     expect(await screen.findByText('Track deep')).toBeInTheDocument()
+  })
+
+  it('shows how many files are in each folder, subfolders included', async () => {
+    renderAt('/library/folders', {
+      folders: [mockFolder('Music', { trackCount: 12 })],
+      listings: {
+        'Music/': {
+          folderId: 'Music',
+          path: '',
+          folders: [
+            { name: 'Jazz', path: 'Jazz', trackCount: 7 },
+            { name: 'Single', path: 'Single', trackCount: 1 },
+          ],
+          tracks: [],
+        },
+      },
+    })
+
+    expect(await screen.findByRole('button', { name: 'Music 12 files' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Expand Music' }))
+    expect(await screen.findByRole('button', { name: 'Jazz 7 files' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Single 1 file' })).toBeInTheDocument()
   })
 
   it('sorts and filters the tracks of a folder', async () => {
@@ -149,7 +171,7 @@ describe('library views', () => {
         },
       },
     })
-    await userEvent.click(await screen.findByRole('button', { name: 'Music' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Music/ }))
     const table = await screen.findByRole('table', { name: 'Folder tracks' })
     const titles = () =>
       within(table)

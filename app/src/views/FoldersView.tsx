@@ -105,6 +105,7 @@ function Folders() {
               key={folder.id}
               directory={{ folderId: folder.id, path: '' }}
               name={folder.displayName}
+              trackCount={folder.trackCount}
               selected={directory}
               onSelect={setSelected}
             />

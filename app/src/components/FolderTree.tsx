@@ -12,11 +12,13 @@ export interface Directory {
 interface NodeProps {
   directory: Directory
   name: string
+  /** The audio files in the folder and every folder below it. */
+  trackCount: number
   selected: Directory | null
   onSelect: (directory: Directory) => void
 }
 
-export function FolderNode({ directory, name, selected, onSelect }: NodeProps) {
+export function FolderNode({ directory, name, trackCount, selected, onSelect }: NodeProps) {
   const [open, setOpen] = useState(false)
   const listing = useFolderListing(directory.folderId, directory.path, open)
   const folders = listing.data?.folders
@@ -42,7 +44,10 @@ export function FolderNode({ directory, name, selected, onSelect }: NodeProps) {
           className="flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left text-sm"
         >
           <IoFolder className="text-muted shrink-0" aria-hidden />
-          <span className="truncate">{name}</span>
+          <span className="min-w-0 flex-1 truncate">{name}</span>{' '}
+          <span className="text-muted shrink-0 text-xs tabular-nums">
+            {trackCount} <span className="sr-only">{trackCount === 1 ? 'file' : 'files'}</span>
+          </span>
         </button>
       </div>
       {open && folders && folders.length > 0 && (
@@ -52,6 +57,7 @@ export function FolderNode({ directory, name, selected, onSelect }: NodeProps) {
               key={folder.path}
               directory={{ folderId: directory.folderId, path: folder.path }}
               name={folder.name}
+              trackCount={folder.trackCount}
               selected={selected}
               onSelect={onSelect}
             />

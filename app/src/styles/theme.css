@@ -35,13 +35,32 @@
   --melody-font-display: var(--melody-font);
   --melody-heading-transform: none;
   --melody-heading-spacing: normal;
+  /* How much of the window, panel and elevated colours is solid; the rest lets the
+     desktop through. Set by the transparency setting. */
+  --melody-opacity: 100%;
   color-scheme: dark;
 }
 
+:root[data-transparency='mica'] {
+  --melody-opacity: 78%;
+}
+
+:root[data-transparency='acrylic'] {
+  --melody-opacity: 68%;
+}
+
+:root[data-transparency='glass'] {
+  --melody-opacity: 55%;
+}
+
+:root[data-transparency='clear'] {
+  --melody-opacity: 28%;
+}
+
 @theme inline {
-  --color-window: var(--melody-window);
-  --color-panel: var(--melody-panel);
-  --color-elevated: var(--melody-elevated);
+  --color-window: color-mix(in srgb, var(--melody-window) var(--melody-opacity), transparent);
+  --color-panel: color-mix(in srgb, var(--melody-panel) var(--melody-opacity), transparent);
+  --color-elevated: color-mix(in srgb, var(--melody-elevated) var(--melody-opacity), transparent);
   --color-hover: var(--melody-hover);
   --color-fg: var(--melody-text);
   --color-muted: var(--melody-text-muted);
@@ -97,7 +116,9 @@ body,
 }
 
 body {
-  background: var(--melody-window-image), var(--melody-window);
+  background:
+    var(--melody-window-image),
+    color-mix(in srgb, var(--melody-window) var(--melody-opacity), transparent);
   color: var(--melody-text);
   font-family: var(--melody-font);
 }

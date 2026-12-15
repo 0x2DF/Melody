@@ -44,6 +44,12 @@ pub struct SettingsValues {
     /// One of [`SKINS`].
     #[serde(rename = "ui.skin")]
     pub skin: String,
+    /// One of [`TITLE_BARS`].
+    #[serde(rename = "ui.titleBar")]
+    pub title_bar: String,
+    /// One of [`TRANSPARENCIES`].
+    #[serde(rename = "ui.transparency")]
+    pub transparency: String,
 }
 
 /// The setting holding the chosen skin.
@@ -61,6 +67,21 @@ pub const SKINS: [&str; 7] = [
     "deco",
 ];
 
+/// The setting holding the title bar style.
+pub const TITLE_BAR: &str = "ui.titleBar";
+
+/// The title bars the window can have, the first being the default. `system` is
+/// the operating system's own; the others are drawn by the UI.
+pub const TITLE_BARS: [&str; 4] = ["slim", "glass", "bold", "system"];
+
+/// The setting holding the window transparency.
+pub const TRANSPARENCY: &str = "ui.transparency";
+
+/// How much of the desktop shows through, the first being the default. `mica` and
+/// `acrylic` are the operating system's materials; `glass` and `clear` only make
+/// the window's own colours see-through.
+pub const TRANSPARENCIES: [&str; 5] = ["off", "mica", "acrylic", "glass", "clear"];
+
 const GIB: u64 = 1024 * 1024 * 1024;
 
 /// Every setting and its default. A new value must have the default's JSON type.
@@ -75,6 +96,8 @@ fn defaults() -> Map<String, Value> {
         ("cache.limitBytes", json!(5 * GIB)),
         ("cache.whileStreaming", json!(true)),
         (SKIN, json!(SKINS[0])),
+        (TITLE_BAR, json!(TITLE_BARS[0])),
+        (TRANSPARENCY, json!(TRANSPARENCIES[0])),
     ]
     .into_iter()
     .map(|(key, value)| (key.to_owned(), value))
@@ -86,6 +109,10 @@ fn is_valid(key: &str, default: &Value, value: &Value) -> bool {
         "playback.queueBehaviour" => matches!(value.as_str(), Some("replace" | "add")),
         "cache.limitBytes" => value.as_u64().is_some(),
         SKIN => value.as_str().is_some_and(|skin| SKINS.contains(&skin)),
+        TITLE_BAR => value.as_str().is_some_and(|bar| TITLE_BARS.contains(&bar)),
+        TRANSPARENCY => value
+            .as_str()
+            .is_some_and(|level| TRANSPARENCIES.contains(&level)),
         _ => std::mem::discriminant(default) == std::mem::discriminant(value),
     }
 }
@@ -221,6 +248,21 @@ mod tests {
         }
         let error = settings.set(SKIN, json!("plaid")).unwrap_err();
         assert_eq!(error.code, "SETTINGS_INVALID_VALUE");
+    }
+
+    #[test]
+    fn accepts_only_known_window_looks() {
+        let (settings, _, _, _dir) = settings();
+        for bar in TITLE_BARS {
+            settings.set(TITLE_BAR, json!(bar)).unwrap();
+        }
+        for level in TRANSPARENCIES {
+            settings.set(TRANSPARENCY, json!(level)).unwrap();
+        }
+        for key in [TITLE_BAR, TRANSPARENCY] {
+            let error = settings.set(key, json!("plaid")).unwrap_err();
+            assert_eq!(error.code, "SETTINGS_INVALID_VALUE");
+        }
     }
 
     #[test]

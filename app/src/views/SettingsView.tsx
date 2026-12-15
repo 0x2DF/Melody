@@ -9,6 +9,7 @@ import { PresetsSettings } from '../components/PresetsSettings'
 import { ScanFolders } from '../components/ScanFolders'
 import { SettingSwitch } from '../components/SettingSwitch'
 import { SkinPicker } from '../components/SkinPicker'
+import { WindowLookPicker } from '../components/WindowLookPicker'
 import { SourcesSettings } from '../components/SourcesSettings'
 import { ViewState } from '../components/ViewState'
 import { SHORTCUTS } from '../hooks/useShortcuts'
@@ -150,6 +151,7 @@ export function SettingsView() {
       <div className="flex max-w-3xl flex-col gap-10 px-6 pb-8">
         <Section title="Appearance">
           {settings.data && <SkinPicker value={settings.data['ui.skin']} />}
+          {settings.data && <WindowLookPicker settings={settings.data} />}
         </Section>
         <Section title="Library">
           <Library />

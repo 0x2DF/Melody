@@ -245,7 +245,7 @@ The same views adapt to a phone layout:
 3. Each entry SHALL show its source, and entries added by autofill SHALL be marked as suggested.
 4. Default playlists SHALL be:
    - **Favorites:** tracks marked with the heart button.
-   - **100 Most Played:** maintained automatically from local play history; read-only.
+   - **100 Most Played:** maintained automatically from local play history; read-only; each track shows how many times it was played.
 5. Selecting a playlist track SHALL queue the playlist per Requirement 4.
 6. Playlists SHALL be stored locally on the device only, with no remote storage and no cross-device synchronisation.
 7. Playlists SHALL be exportable and importable as M3U8 and as Melody JSON.
@@ -495,7 +495,7 @@ The same views adapt to a phone layout:
 
 **Acceptance Criteria:**
 1. Settings SHALL include:
-   - **Appearance:** the skin, applied as soon as it is chosen.
+   - **Appearance:** the skin, the title bar and the window's transparency, each applied as soon as it is chosen.
    - **Library:** scan folders, rescan, scan report.
    - **Playback:** queue behaviour (replace or add), gapless, volume normalisation (ReplayGain).
    - **Sources:** catalog sources and preset source visibility. Registered only.
@@ -509,6 +509,8 @@ The same views adapt to a phone layout:
 3. Resetting to defaults SHALL require confirmation and SHALL NOT delete playlists or scan folders.
 4. The running window's title bar, taskbar button and task switcher entry SHALL show the app icon under Evergreen and the skin's own icon under every other skin. The installed executable and its shortcuts keep the app icon. Settings SHALL show each skin with its own icon.
 5. Every skin SHALL meet WCAG 2.1 AA contrast.
+6. The window SHALL have a title bar the user chooses among Slim, Glass, Bold and System. Slim, Glass and Bold are drawn by Melody, with minimize, full screen and exit buttons, and move the window when dragged. System is the operating system's own.
+7. The window SHALL be see-through to the degree the user chooses among Off, Mica, Acrylic, Glass and Clear. Mica and Acrylic are Windows materials; Glass and Clear make the window's own colours partly transparent. Text and controls stay readable at every level.
 
 ---
 

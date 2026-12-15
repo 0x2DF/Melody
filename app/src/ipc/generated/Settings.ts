@@ -16,4 +16,12 @@ export type Settings = { "playback.queueBehaviour": QueueBehaviour, "playback.ga
 /**
  * One of [`SKINS`].
  */
-"ui.skin": string, };
+"ui.skin": string, 
+/**
+ * One of [`TITLE_BARS`].
+ */
+"ui.titleBar": string, 
+/**
+ * One of [`TRANSPARENCIES`].
+ */
+"ui.transparency": string, };

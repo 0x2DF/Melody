@@ -11,4 +11,8 @@ id: string,
  * The track as it is now. One that cannot be found is built from what the
  * entry remembers and marked unavailable.
  */
-track: Track, addedBy: AddedBy, addedAt: number, };
+track: Track, addedBy: AddedBy, addedAt: number, 
+/**
+ * How many times the track was played; only 100 Most Played says.
+ */
+plays?: number, };

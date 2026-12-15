@@ -246,6 +246,7 @@ fn items_of(connection: &Connection, stored: Vec<Stored>) -> Result<Vec<Playlist
             track: found.map_or_else(|| remembered(&media, &snapshot), |found| found.track),
             added_by: serde_json::from_value(stored.added_by.into()).unwrap_or(AddedBy::User),
             added_at: stored.added_at,
+            plays: None,
         })
         .collect())
 }
@@ -278,37 +279,39 @@ pub(crate) fn items(connection: &Connection, id: &str) -> Result<Vec<PlaylistIte
 /// recently. Tracks the library no longer holds are left out.
 fn most_played_items(connection: &Connection) -> Result<Vec<PlaylistItem>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT g.track_key, h.ref_json, h.played_at FROM (
+        "SELECT g.track_key, h.ref_json, h.played_at, g.plays FROM (
              SELECT track_key, count(*) AS plays, max(played_at) AS last, max(id) AS last_id
              FROM play_history GROUP BY track_key
              ORDER BY plays DESC, last DESC LIMIT {MOST_PLAYED_CANDIDATES}
          ) g JOIN play_history h ON h.id = g.last_id
          ORDER BY g.plays DESC, g.last DESC"
     ))?;
-    let rows: Vec<(String, MediaRef, i64)> = statement
+    let rows: Vec<(String, MediaRef, i64, u32)> = statement
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get(2)?,
+                row.get(3)?,
             ))
         })?
         .filter_map(|row| {
-            let (key, json, played_at) = row.ok()?;
-            Some((key, serde_json::from_str(&json).ok()?, played_at))
+            let (key, json, played_at, plays) = row.ok()?;
+            Some((key, serde_json::from_str(&json).ok()?, played_at, plays))
         })
         .collect();
-    let refs: Vec<&MediaRef> = rows.iter().map(|(_, media, _)| media).collect();
+    let refs: Vec<&MediaRef> = rows.iter().map(|(_, media, ..)| media).collect();
     let found = resolve_refs(connection, &refs)?;
     Ok(rows
         .into_iter()
         .zip(found)
-        .filter_map(|((key, _, played_at), found)| {
+        .filter_map(|((key, _, played_at, plays), found)| {
             Some(PlaylistItem {
                 id: format!("{MOST_PLAYED}:{key}"),
                 track: found?.track,
                 added_by: AddedBy::User,
                 added_at: played_at,
+                plays: Some(plays),
             })
         })
         .take(MOST_PLAYED_SIZE)

@@ -408,7 +408,7 @@ pub enum AddedBy {
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PlaylistItem {
     /// Names this entry, which is not its track: a track can be listed twice.
     pub id: String,
@@ -417,6 +417,9 @@ pub struct PlaylistItem {
     pub track: Track,
     pub added_by: AddedBy,
     pub added_at: i64,
+    /// How many times the track was played; only 100 Most Played says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plays: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
