@@ -3,6 +3,7 @@ mod artwork;
 mod bench;
 mod commands;
 mod platform;
+mod window;
 #[cfg(test)]
 mod watch_tests;
 
@@ -74,6 +75,7 @@ pub fn run() {
             library.start()?;
             let settings = Settings::new(db.clone(), events.clone());
             follow_skin(platform.app_icon.clone(), &settings, &events)?;
+            window::follow_settings(app.handle().clone(), &settings, &events)?;
             app.manage(Playlists::new(db.clone(), events.clone()));
             app.manage(LyricsReader::new(db.clone(), platform.library_fs.clone()));
             let accounts = Accounts::new(

@@ -770,6 +770,8 @@ fn most_played_orders_by_plays_then_recency_and_stops_at_a_hundred() {
     // b and a were played twice, b more recently; then d before c; "gone" is not in the library.
     assert_eq!(ids, ["b", "a", "d", "c"]);
     assert_eq!(detail.playlist.entry_count, 4);
+    let plays: Vec<_> = detail.items.iter().map(|item| item.plays).collect();
+    assert_eq!(plays, [Some(2), Some(2), Some(1), Some(1)]);
 
     let scope = PlayScope::Playlist {
         id: "most_played".into(),

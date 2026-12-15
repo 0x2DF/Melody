@@ -185,6 +185,8 @@ Every visual choice is a `--melody-*` CSS variable, mapped into Tailwind. Compon
 
 Fonts are open-licence `@fontsource` packages bundled with the app; the CSP allows no remote fonts. The chosen skin is the `ui.skin` setting, which the core validates. `useSkin` sets `data-skin` on the document element and keeps a copy in `localStorage`, used only to paint the next start before the settings arrive.
 
+The window look has two more settings the core validates: `ui.titleBar` (`slim`, `glass`, `bold`, `system`) and `ui.transparency` (`off`, `mica`, `acrylic`, `glass`, `clear`). The window is created without a frame and transparent (`decorations: false`, `transparent: true` in `tauri.conf.json`). `TitleBar` draws the three non-system bars at the top of `Layout`, with minimize, full screen and exit buttons that call the window API (granted by `core:window:*` permissions in the capability); the bar and its title are `data-tauri-drag-region`, so dragging moves the window and double-clicking maximizes it. `useSkin` sets `data-title-bar` and `data-transparency` on the document element, with a `localStorage` copy for the next start. Transparency is `--melody-opacity` in `theme.css`: `window`, `panel`, `elevated` and the body background are mixed with transparent by that share (100% off, 78% mica, 68% acrylic, 55% glass, 28% clear), so every skin follows. The app crate's `window` module follows `SettingsChanged` like the skin icon does: it gives the frame back for `system` (`set_decorations`) and sets the Mica or Acrylic material behind the window (`set_effects`; none for the others).
+
 The app icon is drawn in `src-tauri/app-icon.svg` and rendered to the bundle icons in `src-tauri/icons/` with `pnpm tauri icon`; the executable and installer use it, and `src-tauri/app-icon.png` is its 1024 px copy.
 
 Each skin has an icon drawn as `app/src/assets/skins/<id>.svg`, shown in Settings. The app crate embeds one PNG per skin and shows the chosen one on the window through `AppIcon` at startup and on every settings change. Evergreen's window icon is the app icon (`icons/128x128@2x.png`); the other skins' are their own drawings rendered to `src-tauri/icons/skins/<id>.png` (256 px) with `pnpm tauri icon <svg> -o <dir> --png 256`.
@@ -256,12 +258,12 @@ const NAV: NavItem[] = [
 |---|---|
 | Home | Favorites and 100 Most Played shortcuts, the 10 songs played most recently, the 12 albums added most recently; for Registered users "Because you played…" and "From your sources" (the 12 albums catalog sources gained most recently) |
 | Search | One input, debounced 250 ms; grouped results (Library, Catalog sources, Preset sources, Stations) |
-| Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree |
-| Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only |
+| Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree, each folder showing how many audio files are in it and every folder below it |
+| Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only and adds a Plays column |
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
-| Settings | Sections per SRS Requirement 20. Appearance is a radio group of skins, each with its icon; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
+| Settings | Sections per SRS Requirement 20. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
 | Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play |
 
@@ -512,7 +514,7 @@ The engine runs entirely in the Rust core, which provides:
 - **Storage:** stored in `playlists` and `playlist_entries`. Each entry holds a `TrackRef` plus a denormalised `title`, `artist`, `album`, `duration`, `track_key` and `mbid`, so it stays displayable and re-resolvable when the source is gone.
 - **System playlists:**
   - `favorites`: written by `favorite_toggle`.
-  - `most_played`: a read-only view computed from `play_history` and never stored. The top 100 tracks still in the library, by play count, are ordered by count, then by last played. A "play" counts once 50% of the track or 4 minutes have been heard.
+  - `most_played`: a read-only view computed from `play_history` and never stored. The top 100 tracks still in the library, by play count, are ordered by count, then by last played, and each item carries its `plays`. A "play" counts once 50% of the track or 4 minutes have been heard.
 - **Ordering:** each entry has a fractional `position` (REAL), so moves are O(1). Positions are renumbered when the gap falls below 1e-9.
 - **Limit:** 2,048 entries, enforced in the core. An add or import that would pass it is refused whole.
 - **Entries:** the same track may be listed more than once, so entries have their own ids. Playing a playlist (`PlayScope` `playlist`) starts from an entry id, and its queue keys are entry ids. An entry resolves by file, then `mbid`, then `track_key` with a duration tolerance; one that cannot be found is shown from its snapshot, marked unavailable and skipped in playback. `playlists` holds `entry_count` and `duration_ms`, kept in step with the entries.
@@ -811,6 +813,7 @@ interface PlaylistItem {
   track: Track               // as it is now; built from the snapshot and unavailable when not found
   addedBy: 'user' | 'autofill'
   addedAt: number
+  plays?: number             // 100 Most Played only
 }
 interface PlaylistDetail {
   playlist: Playlist

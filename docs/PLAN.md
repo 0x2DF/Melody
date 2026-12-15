@@ -428,6 +428,7 @@ Checks by hand in the running app:
 - Evergreen, the default, plus six skins, with bundled open-licence fonts.
 - An icon for each skin, shown in Settings and on the running window and taskbar; under Evergreen the window shows the app icon.
 - Settings → Appearance: choose a skin; `ui.skin` setting.
+- A custom title bar in three styles (or the system's) with minimize, full screen and exit, and window transparency from solid to Mica, Acrylic and see-through; `ui.titleBar` and `ui.transparency` settings.
 - Contrast tests over every skin.
 
 Views added by later phases are built from the same tokens and checked in every skin.

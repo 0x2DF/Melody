@@ -6,6 +6,7 @@ import { useSkin } from '../hooks/useSkin'
 import { usePlayerStore } from '../stores/player'
 import { useUiStore } from '../stores/ui'
 import { useCoreEvents } from '../useCoreEvents'
+import { useSettings } from '../useSettings'
 import { useFolders } from '../useLibrary'
 import { Box } from './Box'
 import { CreatePlaylistModal } from './PlaylistDialogs'
@@ -16,6 +17,7 @@ import { ScrollContext } from './ScrollContext'
 import { SignInModal } from './SignInModal'
 import { Sidebar } from './Sidebar'
 import { Toasts } from './Toasts'
+import { TitleBar } from './TitleBar'
 import { Welcome } from './Welcome'
 
 export function Layout() {
@@ -27,6 +29,7 @@ export function Layout() {
   const queueOpen = useUiStore((state) => state.queueOpen)
   const detailsOpen = useUiStore((state) => state.detailsOpen)
   const folders = useFolders().data
+  const titleBar = useSettings().data?.['ui.titleBar'] ?? 'slim'
   const welcome = useUiStore((state) => state.welcome)
   const [scroll, setScroll] = useState<HTMLDivElement | null>(null)
   const { pathname, key } = useLocation()
@@ -49,31 +52,36 @@ export function Layout() {
 
   return (
     <RadixTooltip.Provider delayDuration={300}>
-      {welcome === 'open' ? (
-        <Welcome />
-      ) : (
-        <div className="flex h-full flex-col gap-2 p-2">
-          <div className="flex min-h-0 flex-1 gap-2">
-            <Sidebar />
-            <main className="relative min-w-0 flex-1">
-              {/* Out of reach of the keyboard while the details cover it. */}
-              <Box
-                ref={setScroll}
-                className="h-full overflow-y-auto"
-                inert={detailsOpen && Boolean(current)}
-              >
-                <ScrollContext value={scroll}>
-                  <Outlet />
-                </ScrollContext>
-              </Box>
-              {detailsOpen && player && current && <NowPlaying player={player} current={current} />}
-            </main>
-            {queueOpen && <QueuePanel />}
+      <div className="flex h-full flex-col">
+        <TitleBar style={titleBar} />
+        {welcome === 'open' ? (
+          <Welcome />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+            <div className="flex min-h-0 flex-1 gap-2">
+              <Sidebar />
+              <main className="relative min-w-0 flex-1">
+                {/* Out of reach of the keyboard while the details cover it. */}
+                <Box
+                  ref={setScroll}
+                  className="h-full overflow-y-auto"
+                  inert={detailsOpen && Boolean(current)}
+                >
+                  <ScrollContext value={scroll}>
+                    <Outlet />
+                  </ScrollContext>
+                </Box>
+                {detailsOpen && player && current && (
+                  <NowPlaying player={player} current={current} />
+                )}
+              </main>
+              {queueOpen && <QueuePanel />}
+            </div>
+            {/* Hidden while there is nothing to play. */}
+            {player && current && <PlayerBar player={player} current={current} />}
           </div>
-          {/* Hidden while there is nothing to play. */}
-          {player && current && <PlayerBar player={player} current={current} />}
-        </div>
-      )}
+        )}
+      </div>
       <CreatePlaylistModal />
       <SignInModal />
       <Toasts />

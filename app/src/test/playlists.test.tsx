@@ -165,6 +165,22 @@ describe('playlist view', () => {
     expect(screen.queryByRole('button', { name: 'Move Track 1' })).toBeNull()
   })
 
+  it('shows how many times each track was played in 100 Most Played only', async () => {
+    renderAt('/playlist/most_played', {
+      ...playlistLibrary(),
+      entries: { most_played: [{ ...mockItem(one, 'a'), plays: 42 }] },
+    })
+    const table = await screen.findByRole('table', { name: 'Tracks' })
+    expect(within(table).getByRole('columnheader', { name: 'Plays' })).toBeInTheDocument()
+    expect(within(table).getByText('42')).toBeInTheDocument()
+  })
+
+  it('has no plays column in an ordinary playlist', async () => {
+    renderAt('/playlist/mine', playlistLibrary())
+    const table = await screen.findByRole('table', { name: 'Tracks' })
+    expect(within(table).queryByRole('columnheader', { name: 'Plays' })).toBeNull()
+  })
+
   it('deletes a playlist after confirming', async () => {
     const { core, router } = renderAt('/playlist/mine', playlistLibrary())
     await userEvent.click(await screen.findByRole('button', { name: 'More options' }))
