@@ -105,6 +105,23 @@ Checks run by CI: `pnpm format:check`, `pnpm lint`, `pnpm test`, `cargo fmt --al
 `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
 `pnpm tauri build --no-bundle`.
 
+### Building the installers
+
+```powershell
+pnpm build
+```
+
+This makes a release build and bundles it into two installers:
+
+| Installer | File | Installs to, by default |
+| --- | --- | --- |
+| NSIS | `target\release\bundle\nsis\Melody_<version>_x64-setup.exe` | `%LOCALAPPDATA%\Melody` |
+| MSI | `target\release\bundle\msi\Melody_<version>_x64_en-US.msi` | Program Files |
+
+Melody keeps its library in `data` beside the app, or in your per-user app data folder when it is
+installed under Program Files. To build one installer only, add `--bundles nsis` or `--bundles msi`.
+To offer sign-in, set the variables under [Backend](#backend) before building.
+
 ### Build folder size
 
 `target` holds everything Cargo compiles, and it grows as you work: Cargo keeps the outputs of
