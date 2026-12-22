@@ -12,6 +12,7 @@ import { Box } from './Box'
 import { CreatePlaylistModal, DuplicateSongsModal } from './PlaylistDialogs'
 import { NowPlaying } from './NowPlaying'
 import { PlayerBar } from './PlayerBar'
+import { SpectrogramDialog } from './SpectrogramDialog'
 import { QueuePanel } from './QueuePanel'
 import { ScrollContext } from './ScrollContext'
 import { SignInModal } from './SignInModal'
@@ -84,6 +85,7 @@ export function Layout() {
       </div>
       <CreatePlaylistModal />
       <DuplicateSongsModal />
+      <SpectrogramDialog />
       <SignInModal />
       <Toasts />
     </RadixTooltip.Provider>

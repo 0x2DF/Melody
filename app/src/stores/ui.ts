@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Track } from '../ipc/library'
 import type { PlayScope } from '../ipc/player'
 
 export interface DuplicateAdd {
@@ -37,6 +38,12 @@ interface UiState {
   /** An add waiting to hear what to do about songs already there. */
   duplicateAdd: DuplicateAdd | null
   setDuplicateAdd: (add: DuplicateAdd | null) => void
+  /** The track whose spectrogram is open. */
+  spectrogramTrack: Track | null
+  setSpectrogramTrack: (track: Track | null) => void
+  /** Whether it wears the skin's colours. Kept until the app closes. */
+  spectrogramThemed: boolean
+  setSpectrogramThemed: (themed: boolean) => void
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -55,4 +62,8 @@ export const useUiStore = create<UiState>()((set) => ({
   setPlaylistDialog: (playlistDialog) => set({ playlistDialog }),
   duplicateAdd: null,
   setDuplicateAdd: (duplicateAdd) => set({ duplicateAdd }),
+  spectrogramTrack: null,
+  setSpectrogramTrack: (spectrogramTrack) => set({ spectrogramTrack }),
+  spectrogramThemed: true,
+  setSpectrogramThemed: (spectrogramThemed) => set({ spectrogramThemed }),
 }))

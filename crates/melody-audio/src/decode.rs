@@ -84,7 +84,12 @@ fn message(error: &Error) -> String {
 pub(crate) struct Decoder {
     backend: Backend,
     pub rate: u32,
+    /// The file's own channels, however they are mixed for reading.
+    pub channels: u16,
     pub duration_ms: Option<u64>,
+    /// Whether peaks a downmix pushes past full scale are cut off, as they
+    /// must be to be played.
+    pub clip: bool,
 }
 
 enum Backend {
@@ -100,7 +105,9 @@ impl Decoder {
                 let extended = Extended::open(reader)?;
                 Ok(Self {
                     rate: extended.rate,
+                    channels: extended.channels,
                     duration_ms: extended.duration_ms,
+                    clip: true,
                     backend: Backend::Extended(extended),
                 })
             }
@@ -116,10 +123,17 @@ impl Decoder {
 
     /// Appends the next stereo frames to `output`. `false` at the end.
     pub fn read(&mut self, output: &mut Vec<f32>) -> Result<bool, String> {
-        match &mut self.backend {
+        let before = output.len();
+        let more = match &mut self.backend {
             Backend::Symphonia(symphonia) => symphonia.read(output),
             Backend::Extended(extended) => extended.read(output),
+        }?;
+        if self.clip && self.channels > 2 {
+            for sample in &mut output[before..] {
+                *sample = sample.clamp(-1.0, 1.0);
+            }
         }
+        Ok(more)
     }
 
     /// Moves so that the next frames read are those at `position_ms`. `false`
@@ -192,6 +206,10 @@ impl Symphonia {
             .sample_rate
             .filter(|rate| (1_000..=768_000).contains(rate))
             .ok_or("The audio format is not supported.")?;
+        let channels = parameters
+            .channels
+            .as_ref()
+            .map_or(2, |channels| channels.count() as u16);
         let (id, time_base) = (track.id, track.time_base);
         // Only where timestamps count frames, as they do for AAC-LC.
         let frames_per_second = time_base
@@ -216,7 +234,9 @@ impl Symphonia {
         };
         Ok(Decoder {
             rate,
+            channels,
             duration_ms,
+            clip: true,
             backend: Backend::Symphonia(Box::new(symphonia)),
         })
     }
@@ -318,8 +338,8 @@ pub(crate) fn to_stereo(samples: &[f32], channels: usize, output: &mut Vec<f32>)
         _ => {
             for frame in samples.chunks_exact(channels) {
                 let centre = frame[2] * std::f32::consts::FRAC_1_SQRT_2;
-                output.push((frame[0] + centre).clamp(-1.0, 1.0));
-                output.push((frame[1] + centre).clamp(-1.0, 1.0));
+                output.push(frame[0] + centre);
+                output.push(frame[1] + centre);
             }
         }
     }

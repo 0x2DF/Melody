@@ -2785,6 +2785,7 @@ dependencies = [
  "cpal",
  "karbon-audio",
  "melody-core",
+ "realfft",
  "rtrb",
  "rubato",
  "symphonia",

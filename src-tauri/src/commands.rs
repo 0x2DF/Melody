@@ -1,6 +1,8 @@
 //! IPC commands. Each one is a thin wrapper over the core, and must also be
 //! listed in `build.rs` and the capability file.
 
+use std::sync::Arc;
+
 use melody_core::accounts::{Accounts, MAX_AVATAR_FILE};
 use melody_core::cache::{self, Cache};
 use melody_core::library::Library;
@@ -19,8 +21,11 @@ use melody_core::settings::Settings;
 use melody_core::sources::{ManifestGenerator, ManifestRequest, Sources};
 use melody_core::{AppError, Result};
 use serde_json::{Map, Value};
+use tauri::ipc::Response;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
+
+use crate::spectrogram::Analyses;
 
 /// Runs database and file work off the async runtime's threads.
 async fn blocking<T: Send + 'static>(
@@ -164,6 +169,27 @@ pub async fn track_reveal(
 ) -> Result<()> {
     let (files, player) = (platform.file_manager.clone(), player.inner().clone());
     blocking(move || files.reveal(&player.track_file(&id)?)).await
+}
+
+/// The spectrogram of a track's file, as bytes (see [`Analyses`]).
+#[tauri::command]
+pub async fn spectrogram_get(
+    analyses: State<'_, Arc<Analyses>>,
+    player: State<'_, Player>,
+    id: String,
+    request: u32,
+) -> Result<Response> {
+    let (analyses, player) = (analyses.inner().clone(), player.inner().clone());
+    let cancel = analyses.begin(request);
+    blocking(move || analyses.run(&player, &id, &cancel))
+        .await
+        .map(Response::new)
+}
+
+#[tauri::command]
+pub async fn spectrogram_cancel(analyses: State<'_, Arc<Analyses>>, request: u32) -> Result<()> {
+    analyses.cancel(request);
+    Ok(())
 }
 
 #[tauri::command]

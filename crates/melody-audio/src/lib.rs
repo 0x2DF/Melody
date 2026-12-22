@@ -9,6 +9,7 @@ mod extended;
 mod mp4;
 mod render;
 mod resample;
+pub mod spectrogram;
 mod worker;
 
 use std::sync::mpsc::{Sender, channel};

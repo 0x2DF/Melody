@@ -157,6 +157,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Unavailable and locked states on every play action.
 - "Play next" and "Add to queue" on every track row and card.
 - "Open in File Explorer" in the menus of track rows, playlist rows, queue entries and the player bar, for a track with a file on the device (`track_reveal`; SRS Requirement 3).
+- "View spectrogram" in the same menus: the file analysed in the background with progress and cancellation, shown in the skin’s colours or an analyser’s (SRS Requirement 23).
 - Shuffle-all in every library scope, including Folders with subfolders.
 - Current Queue View: history dimmed, now playing, up next, source indicators, drag-to-reorder with `dnd-kit`, remove, empty state, rollback on failed reorder.
 - Detailed Track View: large artwork, metadata, source, full controls, actions, back; lyrics and similar panes as placeholders.

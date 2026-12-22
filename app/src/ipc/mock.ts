@@ -292,6 +292,14 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     explore_genre: () => ({ tracks: library.tracks, unreachable: library.unreachable }),
     sources_recent_albums: () => library.sourceAlbums,
     track_reveal: () => undefined,
+    // One silent column: 48 kHz, stereo, a minute long.
+    spectrogram_get: () => {
+      const bytes = new ArrayBuffer(12 + 1025)
+      const header = new DataView(bytes)
+      ;[48_000, 2, 60_000].forEach((value, i) => header.setUint32(i * 4, value, true))
+      return bytes
+    },
+    spectrogram_cancel: () => undefined,
     mini_player_open: () => undefined,
     mini_player_close: () => undefined,
     player_get: () => library.player,
