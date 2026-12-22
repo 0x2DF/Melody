@@ -114,9 +114,33 @@ function Plot({ picture, view }: { picture: Spectrogram; view: SpectrogramView }
   )
 }
 
-function Analysis({ track }: { track: Track }) {
+/** A segmented switch between the two looks. */
+function ViewSwitch() {
   const view = useUiStore((state) => state.spectrogramView)
   const setView = useUiStore((state) => state.setSpectrogramView)
+  return (
+    <div role="radiogroup" aria-label="View" className="bg-elevated rounded-pill flex p-0.5">
+      {VIEWS.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={view === id}
+          onClick={() => setView(id)}
+          className={cn(
+            'rounded-pill px-3 py-1 text-xs font-semibold transition-colors',
+            view === id ? 'bg-panel text-fg shadow' : 'text-muted hover:text-fg',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Analysis({ track }: { track: Track }) {
+  const view = useUiStore((state) => state.spectrogramView)
   const [progress, setProgress] = useState(0)
   const [request] = useState(() => ++requests)
   const { data, error } = useQuery({
@@ -162,23 +186,6 @@ function Analysis({ track }: { track: Track }) {
 
   return (
     <>
-      <div role="radiogroup" aria-label="View" className="mb-3 flex gap-2">
-        {VIEWS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={view === id}
-            onClick={() => setView(id)}
-            className={cn(
-              'rounded-pill px-3 py-1 text-sm font-semibold',
-              view === id ? 'bg-accent text-on-accent' : 'bg-elevated text-muted hover:text-fg',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       {data ? (
         <figure className={cn('rounded-md p-3', view === 'normal' && 'bg-black text-white')}>
           <figcaption className="mb-3 text-xs">{details?.filter(Boolean).join(' · ')}</figcaption>
@@ -210,6 +217,7 @@ export function SpectrogramDialog() {
       open={track !== null}
       onOpenChange={(open) => !open && setTrack(null)}
       title={track ? `Spectrogram of ${track.title}` : 'Spectrogram'}
+      actions={<ViewSwitch />}
       className="w-[calc(100%-2rem)] max-w-5xl"
     >
       {track && <Analysis key={track.id} track={track} />}

@@ -8,12 +8,22 @@ interface Props {
   onOpenChange: (open: boolean) => void
   title: string
   description?: string
+  /** Controls in the header, beside the close button. */
+  actions?: ReactNode
   /** Sizes the dialog, in place of the usual width. */
   className?: string
   children: ReactNode
 }
 
-export function Modal({ open, onOpenChange, title, description, className, children }: Props) {
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  actions,
+  className,
+  children,
+}: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -25,7 +35,10 @@ export function Modal({ open, onOpenChange, title, description, className, child
           )}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
-          <Dialog.Title className="mb-2 text-xl font-bold">{title}</Dialog.Title>
+          <div className={cn('mb-2 flex items-center gap-4', actions ? 'pr-9' : 'pr-6')}>
+            <Dialog.Title className="min-w-0 flex-1 text-xl font-bold">{title}</Dialog.Title>
+            {actions}
+          </div>
           {description && (
             <Dialog.Description className="text-muted mb-4 text-sm">
               {description}
@@ -34,7 +47,11 @@ export function Modal({ open, onOpenChange, title, description, className, child
           {children}
           <Dialog.Close
             aria-label="Close"
-            className="text-muted hover:text-fg absolute top-3 right-3 rounded-pill p-1"
+            className={cn(
+              'text-muted hover:text-fg absolute right-3 rounded-pill p-1',
+              // In line with the header's controls.
+              actions ? 'top-6' : 'top-3',
+            )}
           >
             <IoClose size={20} />
           </Dialog.Close>
