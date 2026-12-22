@@ -109,9 +109,13 @@ body,
 }
 
 /* The app fills the window; only the panels inside it scroll, never the window itself. */
-html,
-body {
+html {
   overflow: hidden;
+}
+
+/* Clipped, not hidden: a hidden box still scrolls to whatever takes the focus. */
+body {
+  overflow: clip;
 }
 
 /* A slim scrollbar in the skin's text colour, without the system's arrow buttons. */
