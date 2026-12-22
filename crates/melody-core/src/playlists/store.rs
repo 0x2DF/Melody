@@ -1,10 +1,13 @@
 //! Playlists in SQLite (SDS §6.7): the rows, their order and how entries are
 //! turned back into tracks.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+use crate::identity::durations_match;
 use crate::model::{
     AddedBy, Availability, Origin, Playlist, PlaylistDetail, PlaylistItem, PlaylistKind, Track,
 };
@@ -76,6 +79,67 @@ impl NewEntry {
             added_by,
         }
     }
+}
+
+const FILE_REF: &str = "CASE WHEN json_valid(ref_json) THEN json_extract(ref_json, '$.fileId') END";
+const ITEM_REF: &str = "CASE WHEN json_valid(ref_json) THEN json_extract(ref_json, '$.itemId') END";
+
+/// The user's playlists that already hold the track of `entry`: the very file
+/// or source item, or a track of the same artist and title and about the same
+/// length.
+pub(crate) fn holding(connection: &Connection, entry: &NewEntry) -> Result<HashSet<String>> {
+    let (track_key, duration_ms, named, source_id) = match &entry.media {
+        MediaRef::Library {
+            file_id,
+            track_key,
+            duration_ms,
+            ..
+        } => (track_key, *duration_ms, (FILE_REF, file_id), None),
+        MediaRef::Catalog {
+            source_id,
+            item_id,
+            track_key,
+            duration_ms,
+            ..
+        }
+        | MediaRef::Preset {
+            source_id,
+            item_id,
+            track_key,
+            duration_ms,
+            ..
+        } => (
+            track_key,
+            *duration_ms,
+            (ITEM_REF, item_id),
+            Some(source_id),
+        ),
+    };
+    let mut found = HashSet::new();
+    let mut same_key = connection.prepare_cached(
+        "SELECT e.playlist_id, e.duration_ms FROM playlist_entries e
+         JOIN playlists p ON p.id = e.playlist_id
+         WHERE e.track_key = ?1 AND p.kind = 'user'",
+    )?;
+    let rows = same_key.query_map([track_key], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    for row in rows {
+        let (playlist, held): (String, Option<u64>) = row?;
+        if durations_match(held, duration_ms) {
+            found.insert(playlist);
+        }
+    }
+    let (expression, id) = named;
+    let mut same_ref = connection.prepare_cached(&format!(
+        "SELECT e.playlist_id FROM playlist_entries e
+         JOIN playlists p ON p.id = e.playlist_id
+         WHERE {expression} = ?1 AND p.kind = 'user'
+             AND (?2 IS NULL OR json_extract(ref_json, '$.sourceId') = ?2)"
+    ))?;
+    let rows = same_ref.query_map(params![id, source_id], |row| row.get(0))?;
+    for row in rows {
+        found.insert(row?);
+    }
+    Ok(found)
 }
 
 /// The track an entry stands for when the index holds nothing like it.

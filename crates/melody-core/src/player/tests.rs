@@ -676,7 +676,7 @@ use crate::playlists::Playlists;
 fn playlist_of(rig: &Rig, ids: &str) -> (Playlists, String) {
     let playlists = Playlists::new(rig.db.clone(), rig.bus.clone());
     let id = playlists.create("Mix", None).unwrap().id;
-    playlists.add(&id, &tracks(ids)).unwrap();
+    playlists.add(&id, &tracks(ids), false).unwrap();
     (playlists, id)
 }
 

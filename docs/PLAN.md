@@ -179,6 +179,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - Migration: `playlists`, `playlist_entries`, `lyrics_cache` (used from Phase 10).
 - `playlists` and `playlist_entries` with `TrackRef`, denormalised snapshot, `origin`, `added_by`, fractional positions with renumbering.
 - Create, rename, describe, reorder, delete; add, remove, move entries; 2,048-entry limit; confirm-and-keep on clearing.
+- Adding songs a playlist already holds is flagged: the menu marks it, and the user adds anyway, skips them or cancels.
 - System playlists: Favorites (`favorite_toggle`) and 100 Most Played (read-only view over `play_history`).
 - Unavailable entries kept, marked and skipped.
 - Export and import: M3U8 (paths/URLs, `#EXTINF` fallback matching) and Melody JSON (full `TrackRef` resolution).

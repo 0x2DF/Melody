@@ -255,6 +255,7 @@ The same views adapt to a phone layout:
 6. Playlists SHALL be stored locally on the device only, with no remote storage and no cross-device synchronisation.
 7. Playlists SHALL be exportable and importable as M3U8 and as Melody JSON.
 8. A playlist SHALL hold at most 2,048 entries. A user SHALL be able to have at least 1,000 playlists.
+9. WHEN tracks are being added THEN the playlists that already hold any of them SHALL be marked. WHEN one of those is chosen THEN the system SHALL ask whether to add them anyway, skip those already there, or cancel. The same track means the same file or source item, or the same artist and title with about the same length.
 
 **Edge Cases:**
 - IF an addition would exceed 2,048 entries THEN it SHALL be refused with a message.

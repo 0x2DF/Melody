@@ -8,9 +8,9 @@ use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
     Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, DataLocation, ExploreTracks,
     Feature, FolderListing, Lyrics, ManifestSummary, NewSource, PlayScope, PlayerState, Playlist,
-    PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, QueueState, Repeat, ScanFolder,
-    ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Source, SourceChange, Track,
-    TrackPage, TrackQuery,
+    PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, PlaylistMatches, QueueState,
+    Repeat, ScanFolder, ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Source,
+    SourceChange, Track, TrackPage, TrackQuery,
 };
 use melody_core::platform::{FileFilter, Platform};
 use melody_core::player::Player;
@@ -446,8 +446,20 @@ pub async fn playlist_add(
     playlists: State<'_, Playlists>,
     id: String,
     scope: PlayScope,
+    skip_held: bool,
 ) -> Result<u32> {
-    with_playlists(playlists, move |playlists| playlists.add(&id, &scope)).await
+    with_playlists(playlists, move |playlists| {
+        playlists.add(&id, &scope, skip_held)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_matches(
+    playlists: State<'_, Playlists>,
+    scope: PlayScope,
+) -> Result<PlaylistMatches> {
+    with_playlists(playlists, move |playlists| playlists.matches(&scope)).await
 }
 
 #[tauri::command]

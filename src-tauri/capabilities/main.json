@@ -55,6 +55,7 @@
     "allow-playlist-update",
     "allow-playlist-delete",
     "allow-playlist-add",
+    "allow-playlist-matches",
     "allow-playlist-remove",
     "allow-playlist-move",
     "allow-playlist-export",

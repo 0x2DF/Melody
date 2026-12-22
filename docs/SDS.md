@@ -344,7 +344,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Search | `search(query, scopes)` (returns library and catalog results at once, with the sources being asked live) | `search:remote_results` (one source's tracks, or that it failed) |
 | Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
 | Queue | `queue_get`, `queue_play(scope, start?, shuffle)`, `queue_add(scope)`, `queue_play_next(scope)`, `queue_play_entry(entryId)`, `queue_move(entryId, toIndex)`, `queue_remove(entryId)`, `queue_clear`, `queue_save_as_playlist(name)` | `queue:changed` |
-| Playlists | `playlists_list`, `playlist_get(id)`, `playlist_create(name, description?)`, `playlist_update(id, name?, description?)`, `playlist_delete(id)`, `playlist_add(id, scope)`, `playlist_remove(id, entryIds)`, `playlist_move(id, entryId, toIndex)`, `playlist_export(id, format)`, `playlist_import`, `favorite_toggle(trackId)` | `playlists:changed` |
+| Playlists | `playlists_list`, `playlist_get(id)`, `playlist_create(name, description?)`, `playlist_update(id, name?, description?)`, `playlist_delete(id)`, `playlist_add(id, scope, skipHeld)`, `playlist_matches(scope)`, `playlist_remove(id, entryIds)`, `playlist_move(id, entryId, toIndex)`, `playlist_export(id, format)`, `playlist_import`, `favorite_toggle(trackId)` | `playlists:changed` |
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
 | Sources | `sources_list`, `source_add(source)`, `source_update(id, change)`, `source_remove(id)`, `source_refresh(id)`, `presets_list`, `preset_toggle(id, enabled)` | `sources:status` |
 | Explore | `explore_new(sourceId?)`, `explore_popular(sourceId)`, `explore_genres(sourceId?)`, `explore_genre(genre, sourceId?)`, `sources_recent_albums` | `explore:changed` (covers for a listing have arrived) |
@@ -532,6 +532,7 @@ The engine runs entirely in the Rust core, which provides:
 - **Ordering:** each entry has a fractional `position` (REAL), so moves are O(1). Positions are renumbered when the gap falls below 1e-9.
 - **Limit:** 2,048 entries, enforced in the core. An add or import that would pass it is refused whole.
 - **Entries:** the same track may be listed more than once, so entries have their own ids. Playing a playlist (`PlayScope` `playlist`) starts from an entry id, and its queue keys are entry ids. An entry resolves by file, then `mbid`, then `track_key` with a duration tolerance; one that cannot be found is shown from its snapshot, marked unavailable and skipped in playback. `playlists` holds `entry_count` and `duration_ms`, kept in step with the entries.
+- **Duplicates:** the user's playlists hold a track when an entry names the same file or source item, or has the same `track_key` with a duration within the tolerance (§6.2). `playlist_matches` counts, per playlist, how many tracks of a scope it holds; the add menu marks those playlists and asks before adding to one. `playlist_add` with `skipHeld` leaves the held tracks out, deciding within its transaction.
 - **Favorites:** a stored playlist with the id `favorites`. `favorite_toggle` adds the track or removes all its entries.
 - **Export and import:**
   - **Dialogs:** export and import go through `FileDialogs`. Imported files are limited to 10 MiB.
@@ -948,7 +949,7 @@ interface AuthState {
 | `gates_cache` | `feature, min_tier, fetched_at` |
 | `account_cache` | singleton: `user_id, email, display_name, avatar_url, tier, refreshed_at` |
 
-Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `tracks(album_id)`, `tracks(artist_id)`, `tracks(source_id)`, one `tracks` index per library sort order, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `play_history(track_key)`, `play_history(played_at)`.
+Indexes: `tracks(track_key)`, `tracks(mbid)`, `tracks(artist, album)`, `tracks(album_id)`, `tracks(artist_id)`, `tracks(source_id)`, one `tracks` index per library sort order, `files(folder_id, rel_path)`, `playlist_entries(playlist_id, position)`, `playlist_entries(track_key)`, the file id and the item id in `playlist_entries.ref_json`, `play_history(track_key)`, `play_history(played_at)`.
 
 ### 8.2 Supabase (Postgres)
 ```sql

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-playlist-matches"
+description = "Enables the playlist_matches command without any pre-configured scope."
+commands.allow = ["playlist_matches"]
+
+[[permission]]
+identifier = "deny-playlist-matches"
+description = "Denies the playlist_matches command without any pre-configured scope."
+commands.deny = ["playlist_matches"]

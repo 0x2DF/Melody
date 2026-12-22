@@ -6,12 +6,15 @@ mod transfer;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
+
 use crate::db::Database;
 use crate::error::{AppError, Result};
 use crate::events::{CoreEvent, EventBus};
 use crate::library::queries;
 use crate::model::{
     AddedBy, PlayScope, Playlist, PlaylistDetail, PlaylistFormat, PlaylistImport, PlaylistKind,
+    PlaylistMatch, PlaylistMatches,
 };
 use crate::platform::PickedFile;
 use crate::player::{Player, resolve};
@@ -138,32 +141,64 @@ impl Playlists {
         Ok(())
     }
 
-    /// Adds the tracks of a scope at the end, all of them or none. Returns how
-    /// many were added.
-    pub fn add(&self, id: &str, scope: &PlayScope) -> Result<u32> {
-        let (keys, tracks) = self.db.read(|connection| {
+    /// How many tracks of a scope each of the user's playlists already holds.
+    pub fn matches(&self, scope: &PlayScope) -> Result<PlaylistMatches> {
+        let entries = self.entries_of(scope)?;
+        self.db.read(|connection| {
+            let mut counts = BTreeMap::new();
+            for entry in &entries {
+                for playlist in store::holding(connection, entry)? {
+                    *counts.entry(playlist).or_insert(0) += 1;
+                }
+            }
+            Ok(PlaylistMatches {
+                total: entries.len() as u32,
+                playlists: counts
+                    .into_iter()
+                    .map(|(id, count)| PlaylistMatch { id, count })
+                    .collect(),
+            })
+        })
+    }
+
+    fn entries_of(&self, scope: &PlayScope) -> Result<Vec<NewEntry>> {
+        let tracks = self.db.read(|connection| {
             let keys = resolve::expand(connection, scope)?;
-            let tracks = resolve::tracks_for(connection, scope, &keys)?;
-            Ok((keys, tracks))
+            resolve::tracks_for(connection, scope, &keys)
         })?;
-        if keys.is_empty() {
+        if tracks.is_empty() {
             return Err(AppError::new(
                 "PLAYLIST_NOTHING_TO_ADD",
                 "There are no tracks here to add.",
             ));
         }
-        let entries: Vec<NewEntry> = tracks
+        Ok(tracks
             .iter()
             .map(|(_, track)| NewEntry::from_track(track, AddedBy::User))
-            .collect();
-        let added = entries.len() as u32;
+            .collect())
+    }
+
+    /// Adds the tracks of a scope at the end, all of them or none. With
+    /// `skip_held`, those the playlist already holds are left out. Returns how
+    /// many were added.
+    pub fn add(&self, id: &str, scope: &PlayScope, skip_held: bool) -> Result<u32> {
+        let mut entries = self.entries_of(scope)?;
         let id = id.to_owned();
-        self.db.write(move |connection| {
+        let added = self.db.write(move |connection| {
             store::require_editable(connection, &id)?;
             let transaction = connection.transaction()?;
+            if skip_held {
+                let mut new = Vec::with_capacity(entries.len());
+                for entry in entries.drain(..) {
+                    if !store::holding(&transaction, &entry)?.contains(&id) {
+                        new.push(entry);
+                    }
+                }
+                entries = new;
+            }
             store::append(&transaction, &id, &entries)?;
             transaction.commit()?;
-            Ok(())
+            Ok(entries.len() as u32)
         })?;
         self.changed();
         Ok(added)

@@ -9,7 +9,7 @@ import { useCoreEvents } from '../useCoreEvents'
 import { useSettings } from '../useSettings'
 import { useFolders } from '../useLibrary'
 import { Box } from './Box'
-import { CreatePlaylistModal } from './PlaylistDialogs'
+import { CreatePlaylistModal, DuplicateSongsModal } from './PlaylistDialogs'
 import { NowPlaying } from './NowPlaying'
 import { PlayerBar } from './PlayerBar'
 import { QueuePanel } from './QueuePanel'
@@ -83,6 +83,7 @@ export function Layout() {
         )}
       </div>
       <CreatePlaylistModal />
+      <DuplicateSongsModal />
       <SignInModal />
       <Toasts />
     </RadixTooltip.Provider>

@@ -461,6 +461,23 @@ pub struct PlaylistExport {
     pub skipped: u32,
 }
 
+/// A playlist that holds some of the tracks asked about.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct PlaylistMatch {
+    pub id: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct PlaylistMatches {
+    /// The tracks asked about.
+    pub total: u32,
+    /// Only the playlists that hold any of them.
+    pub playlists: Vec<PlaylistMatch>,
+}
+
 /// What a finished import made.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

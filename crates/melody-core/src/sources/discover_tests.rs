@@ -490,6 +490,7 @@ fn old_results_are_forgotten_unless_something_names_them() {
             &crate::model::PlayScope::Tracks {
                 ids: vec![kept.id.clone()],
             },
+            false,
         )
         .unwrap();
 

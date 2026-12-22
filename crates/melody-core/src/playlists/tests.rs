@@ -186,9 +186,12 @@ fn creating_and_editing_checks_the_text() {
 fn entries_keep_their_order_and_may_repeat() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    assert_eq!(rig.playlists.add(&id, &tracks("c a b a")).unwrap(), 4);
+    assert_eq!(
+        rig.playlists.add(&id, &tracks("c a b a"), false).unwrap(),
+        4
+    );
     assert_eq!(rig.titles(&id), "c a b a");
-    rig.playlists.add(&id, &tracks("e")).unwrap();
+    rig.playlists.add(&id, &tracks("e"), false).unwrap();
     assert_eq!(rig.titles(&id), "c a b a e");
 
     let playlist = rig.playlists.get(&id).unwrap().playlist;
@@ -215,7 +218,7 @@ fn entries_keep_their_order_and_may_repeat() {
 fn moving_places_an_entry_at_the_index_it_will_have() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    rig.playlists.add(&id, &tracks("a b c d e")).unwrap();
+    rig.playlists.add(&id, &tracks("a b c d e"), false).unwrap();
     let mv = |entry: usize, to: usize| {
         let entry = rig.entry(&id, entry);
         rig.playlists.move_entry(&id, &entry, to).unwrap();
@@ -232,7 +235,7 @@ fn moving_places_an_entry_at_the_index_it_will_have() {
 fn positions_are_renumbered_when_they_run_out_of_room() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    rig.playlists.add(&id, &tracks("a b c")).unwrap();
+    rig.playlists.add(&id, &tracks("a b c"), false).unwrap();
     // Dropping `c` between `a` and `b`, then `a` after it, over and over, halves
     // the same gap until it is renumbered.
     let mut expected = vec!["a", "b", "c"];
@@ -262,14 +265,16 @@ fn a_playlist_holds_at_most_2048_entries_and_refuses_an_addition_whole() {
     let many = |count: usize| PlayScope::Tracks {
         ids: vec!["a".to_owned(); count],
     };
-    rig.playlists.add(&id, &many(MAX_ENTRIES - 2)).unwrap();
-    let error = rig.playlists.add(&id, &many(3)).unwrap_err();
+    rig.playlists
+        .add(&id, &many(MAX_ENTRIES - 2), false)
+        .unwrap();
+    let error = rig.playlists.add(&id, &many(3), false).unwrap_err();
     assert_eq!(error.code, "PLAYLIST_FULL");
     assert_eq!(
         rig.playlists.get(&id).unwrap().playlist.entry_count as usize,
         MAX_ENTRIES - 2
     );
-    rig.playlists.add(&id, &many(2)).unwrap();
+    rig.playlists.add(&id, &many(2), false).unwrap();
     assert_eq!(
         rig.playlists.get(&id).unwrap().playlist.entry_count as usize,
         MAX_ENTRIES
@@ -282,26 +287,29 @@ fn adding_from_a_scope_and_to_a_read_only_playlist() {
     let id = rig.new_playlist("Mix");
     assert_eq!(
         rig.playlists
-            .add(&id, &PlayScope::Album { id: "al".into() })
+            .add(&id, &PlayScope::Album { id: "al".into() }, false)
             .unwrap(),
         5
     );
     assert_eq!(
         rig.playlists
-            .add(&id, &PlayScope::Album { id: "none".into() })
+            .add(&id, &PlayScope::Album { id: "none".into() }, false)
             .unwrap_err()
             .code,
         "PLAYLIST_NOTHING_TO_ADD"
     );
     assert_eq!(
         rig.playlists
-            .add(store::MOST_PLAYED, &tracks("a"))
+            .add(store::MOST_PLAYED, &tracks("a"), false)
             .unwrap_err()
             .code,
         "PLAYLIST_READ_ONLY"
     );
     assert_eq!(
-        rig.playlists.add("nope", &tracks("a")).unwrap_err().code,
+        rig.playlists
+            .add("nope", &tracks("a"), false)
+            .unwrap_err()
+            .code,
         "PLAYLIST_NOT_FOUND"
     );
 
@@ -309,7 +317,7 @@ fn adding_from_a_scope_and_to_a_read_only_playlist() {
     remove_file(&rig.db, "a");
     let copy = rig.new_playlist("Copy");
     rig.playlists
-        .add(&copy, &PlayScope::Playlist { id: id.clone() })
+        .add(&copy, &PlayScope::Playlist { id: id.clone() }, false)
         .unwrap();
     assert_eq!(rig.titles(&copy), rig.titles(&id));
 }
@@ -318,7 +326,7 @@ fn adding_from_a_scope_and_to_a_read_only_playlist() {
 fn clearing_a_playlist_keeps_it() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    rig.playlists.add(&id, &tracks("a b")).unwrap();
+    rig.playlists.add(&id, &tracks("a b"), false).unwrap();
     let all = rig.playlists.get(&id).unwrap().items;
     let entries: Vec<String> = all.into_iter().map(|item| item.id).collect();
     // One that is not there stops the whole removal.
@@ -357,7 +365,7 @@ fn favorites_toggle_on_and_off() {
 fn entries_follow_a_moved_file_and_stay_listed_when_it_is_gone() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    rig.playlists.add(&id, &tracks("a b")).unwrap();
+    rig.playlists.add(&id, &tracks("a b"), false).unwrap();
 
     // The file is replaced by another copy of the same recording.
     remove_file(&rig.db, "a");
@@ -379,7 +387,7 @@ fn entries_follow_a_moved_file_and_stay_listed_when_it_is_gone() {
 fn removing_a_scan_folder_keeps_entries_as_unavailable() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    rig.playlists.add(&id, &tracks("a b")).unwrap();
+    rig.playlists.add(&id, &tracks("a b"), false).unwrap();
     rig.db
         .write(|connection| Ok(connection.execute("DELETE FROM scan_folders", [])?))
         .unwrap();
@@ -414,7 +422,7 @@ fn picked(name: &str, text: &str) -> PickedFile {
 fn m3u8_round_trips_through_paths() {
     let rig = rig();
     let id = rig.new_playlist("Road/trip");
-    rig.playlists.add(&id, &tracks("c a c")).unwrap();
+    rig.playlists.add(&id, &tracks("c a c"), false).unwrap();
     let (text, saved, skipped) = export_text(&rig, &id, PlaylistFormat::M3u8);
     assert_eq!((saved, skipped), (3, 0));
     assert!(text.starts_with("#EXTM3U\n#PLAYLIST:Road/trip\n"));
@@ -476,7 +484,7 @@ fn melody_json_round_trips_and_resolves_by_identity() {
     rig.playlists
         .update(&id, None, Some("For the car"))
         .unwrap();
-    rig.playlists.add(&id, &tracks("b a b")).unwrap();
+    rig.playlists.add(&id, &tracks("b a b"), false).unwrap();
     let (text, saved, skipped) = export_text(&rig, &id, PlaylistFormat::Json);
     assert_eq!((saved, skipped), (3, 0));
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -540,9 +548,57 @@ fn imports_refuse_what_they_cannot_use() {
 fn m3u8_export_leaves_out_entries_that_name_no_file() {
     let rig = rig();
     let id = rig.new_playlist("Mix");
-    rig.playlists.add(&id, &tracks("a b")).unwrap();
+    rig.playlists.add(&id, &tracks("a b"), false).unwrap();
     remove_file(&rig.db, "a");
     let (text, saved, skipped) = export_text(&rig, &id, PlaylistFormat::M3u8);
     assert_eq!((saved, skipped), (1, 1));
     assert!(text.contains("/music/b.mp3") && !text.contains("Song A"));
+}
+
+#[test]
+fn matches_count_the_same_song_in_each_playlist() {
+    let rig = rig();
+    // Another copy of "Song A".
+    add_track(&rig.db, "copy", "Band", "Song A (Remastered)");
+    let first = rig.new_playlist("First");
+    let second = rig.new_playlist("Second");
+    rig.playlists.add(&first, &tracks("a b"), false).unwrap();
+    rig.playlists.add(&second, &tracks("c"), false).unwrap();
+    rig.playlists.favorite_toggle("a").unwrap();
+
+    let matches = rig.playlists.matches(&tracks("copy b d")).unwrap();
+
+    assert_eq!(matches.total, 3);
+    // Favorites is not a playlist to add to.
+    assert_eq!(
+        matches.playlists,
+        [PlaylistMatch {
+            id: first,
+            count: 2
+        }]
+    );
+}
+
+#[test]
+fn a_retagged_file_is_still_held() {
+    let rig = rig();
+    let id = rig.new_playlist("Mine");
+    rig.playlists.add(&id, &tracks("a"), false).unwrap();
+    rig.db
+        .write(|c| Ok(c.execute("UPDATE tracks SET track_key = 'new' WHERE id = 'a'", [])?))
+        .unwrap();
+
+    assert_eq!(rig.playlists.add(&id, &tracks("a"), true).unwrap(), 0);
+}
+
+#[test]
+fn adding_can_leave_out_what_is_held() {
+    let rig = rig();
+    let id = rig.new_playlist("Mine");
+    rig.playlists.add(&id, &tracks("a b"), false).unwrap();
+
+    assert_eq!(rig.playlists.add(&id, &tracks("a c b d"), true).unwrap(), 2);
+    assert_eq!(rig.titles(&id), "a b c d");
+    assert_eq!(rig.playlists.add(&id, &tracks("a"), false).unwrap(), 1);
+    assert_eq!(rig.titles(&id), "a b c d a");
 }

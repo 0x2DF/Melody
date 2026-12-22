@@ -25,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_sources.sql"),
     include_str!("../migrations/0008_presets.sql"),
     include_str!("../migrations/0009_quality.sql"),
+    include_str!("../migrations/0010_playlist_matching.sql"),
 ];
 
 const READERS: usize = 4;
