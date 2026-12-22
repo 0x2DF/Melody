@@ -516,7 +516,7 @@ The same views adapt to a phone layout:
 4. The running window's title bar, taskbar button and task switcher entry SHALL show the app icon under Evergreen and the skin's own icon under every other skin. The installed executable and its shortcuts keep the app icon. Settings SHALL show each skin with its own icon.
 5. Every skin SHALL meet WCAG 2.1 AA contrast.
 6. The window SHALL have a title bar the user chooses among Slim, Glass, Bold and System. Slim, Glass and Bold are drawn by Melody, with minimize, full screen and exit buttons, and move the window when dragged. System is the operating system's own.
-7. The window SHALL be see-through to the degree the user chooses among Off, Mica, Acrylic, Glass and Clear. Mica and Acrylic are Windows materials; Glass and Clear make the window's own colours partly transparent. Text and controls stay readable at every level.
+7. The window SHALL be see-through to the degree the user chooses on a slider with four stops: Off, Blurred, Glass and Clear. All but Off make the window's own colours partly transparent; Blurred also blurs what is behind the window. Text and controls stay readable at every level.
 
 ---
 

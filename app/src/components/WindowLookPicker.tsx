@@ -2,6 +2,7 @@ import type { Settings } from '../ipc/settings'
 import { useSetSetting } from '../useSettings'
 import { TITLE_BARS, TRANSPARENCIES } from '../windowLook'
 import { cn } from './cn'
+import { Slider } from './Slider'
 
 interface Choice {
   id: string
@@ -54,7 +55,46 @@ function Choices({
   )
 }
 
-/** Radio groups for the window's title bar and how see-through it is. */
+/** A slider with a named stop for each level, from solid to see-through. */
+function TransparencySlider({ value, onPick }: { value: string; onPick: (id: string) => void }) {
+  const index = Math.max(
+    0,
+    TRANSPARENCIES.findIndex(({ id }) => id === value),
+  )
+  const { name, hint } = TRANSPARENCIES[index]!
+  const pick = (next: number) => onPick(TRANSPARENCIES[next]!.id)
+  return (
+    <fieldset>
+      <legend className="mb-2 font-semibold">Transparency</legend>
+      <p className="text-muted mb-3 text-sm">How much of your desktop shows through the window.</p>
+      <div className="max-w-md">
+        <Slider
+          label="Transparency"
+          value={index}
+          max={TRANSPARENCIES.length - 1}
+          step={1}
+          valueText={name}
+          onChange={pick}
+        />
+        <div className="flex justify-between text-sm">
+          {TRANSPARENCIES.map((level, at) => (
+            <button
+              key={level.id}
+              type="button"
+              onClick={() => pick(at)}
+              className={cn('text-muted hover:text-fg py-1', at === index && 'text-fg font-bold')}
+            >
+              {level.name}
+            </button>
+          ))}
+        </div>
+        <p className="text-muted mt-1 text-xs">{hint}</p>
+      </div>
+    </fieldset>
+  )
+}
+
+/** The window's title bar, as a radio group, and how see-through it is, as a slider. */
 export function WindowLookPicker({ settings }: { settings: Settings }) {
   const titleBar = useSetSetting('ui.titleBar')
   const transparency = useSetSetting('ui.transparency')
@@ -68,14 +108,7 @@ export function WindowLookPicker({ settings }: { settings: Settings }) {
         value={settings['ui.titleBar']}
         onPick={titleBar.mutate}
       />
-      <Choices
-        legend="Transparency"
-        description="How much of your desktop shows through the window. Mica and Acrylic need Windows 11."
-        name="transparency"
-        choices={TRANSPARENCIES}
-        value={settings['ui.transparency']}
-        onPick={transparency.mutate}
-      />
+      <TransparencySlider value={settings['ui.transparency']} onPick={transparency.mutate} />
     </>
   )
 }

@@ -41,14 +41,7 @@
   color-scheme: dark;
 }
 
-:root[data-transparency='mica'] {
-  --melody-opacity: 78%;
-}
-
-:root[data-transparency='acrylic'] {
-  --melody-opacity: 68%;
-}
-
+:root[data-transparency='blurred'],
 :root[data-transparency='glass'] {
   --melody-opacity: 55%;
 }

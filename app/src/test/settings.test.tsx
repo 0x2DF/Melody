@@ -325,7 +325,7 @@ describe('window look', () => {
     const bars = await screen.findByRole('group', { name: 'Title bar' })
     await user.click(within(bars).getByRole('radio', { name: 'Glass' }))
     const levels = screen.getByRole('group', { name: 'Transparency' })
-    await user.click(within(levels).getByRole('radio', { name: 'Clear' }))
+    await user.click(within(levels).getByRole('button', { name: 'Clear' }))
 
     expect(calls(core, 'settings_set').map(({ args }) => args)).toEqual([
       { key: 'ui.titleBar', value: 'glass' },
@@ -333,6 +333,20 @@ describe('window look', () => {
     ])
     await waitFor(() => expect(document.documentElement.dataset.titleBar).toBe('glass'))
     expect(document.documentElement.dataset.transparency).toBe('clear')
+  })
+
+  it('steps through the four transparency levels on its slider', async () => {
+    const user = userEvent.setup()
+    renderAt('/settings')
+
+    const slider = await screen.findByRole('slider', { name: 'Transparency' })
+    expect(slider).toHaveAttribute('aria-valuetext', 'Off')
+    slider.focus()
+    for (const level of ['Blurred', 'Glass', 'Clear']) {
+      await user.keyboard('{ArrowRight}')
+      await waitFor(() => expect(slider).toHaveAttribute('aria-valuetext', level))
+      expect(document.documentElement.dataset.transparency).toBe(level.toLowerCase())
+    }
   })
 
   it('has minimize, full screen and exit buttons in its own title bar', async () => {
