@@ -105,6 +105,25 @@ Checks run by CI: `pnpm format:check`, `pnpm lint`, `pnpm test`, `cargo fmt --al
 `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
 `pnpm tauri build --no-bundle`.
 
+### Build folder size
+
+`target` holds everything Cargo compiles, and it grows as you work: Cargo keeps the outputs of
+earlier dependencies, settings and toolchains. To see its size:
+
+```powershell
+"{0:N2} GB" -f ((Get-ChildItem target -Recurse -Force -File | Measure-Object Length -Sum).Sum/1GB)
+```
+
+Clean it when the space is worth a full rebuild. Stop the app first. This removes the development
+and test outputs, and keeps the release build:
+
+```powershell
+cargo clean --profile dev
+```
+
+`cargo clean` removes all of `target`. That includes `target\release\data`, where a release build run
+from there keeps its library, so move that folder out first if you want it.
+
 ## Backend
 
 Accounts need a Supabase project. Without one the app works offline and offers no sign-in: it reads
