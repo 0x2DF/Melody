@@ -39,14 +39,14 @@ beforeEach(() => {
 })
 
 describe('the spectrogram', () => {
-  it('is drawn for a local file, in theme colours until switched off', async () => {
+  it('is drawn for a local file, styled until switched off', async () => {
     const core = renderSongs()
     await open()
 
     expect(await screen.findByRole('img', { name: 'Spectrogram' })).toBeInTheDocument()
     expect(screen.getByText('MP3 320 · 48,000 Hz · 2 channels · window 2048, Hann')).toBeVisible()
     expect(screen.getByText('20 kHz')).toBeInTheDocument()
-    const toggle = screen.getByRole('switch', { name: 'Theme colours' })
+    const toggle = screen.getByRole('switch', { name: 'Style' })
     expect(toggle).toBeChecked()
 
     await userEvent.click(toggle)

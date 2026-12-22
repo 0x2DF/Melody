@@ -559,7 +559,7 @@ The same views adapt to a phone layout:
 **Acceptance Criteria:**
 1. WHEN a track has a file on the device (as in Requirement 3, criterion 12) THEN its options menu in track lists, playlists, the queue and the player bar SHALL offer View spectrogram.
 2. The spectrogram SHALL show the whole file as time against frequency, up to half its sample rate, with level as colour, and scales for all three. It SHALL state the codec and bitrate, sample rate, channel count and analysis window.
-3. It SHALL be coloured from the skin, with a **Theme colours** toggle, on by default, which when off shows the colours usual to spectrum analysers, whatever the skin. The choice SHALL be kept until Melody closes.
+3. It SHALL be coloured from the skin, with a **Style** toggle, on by default, which when off shows the colours usual to spectrum analysers, whatever the skin. The choice SHALL be kept until Melody closes.
 4. All channels SHALL be shown in one picture, surround downmixed to stereo.
 5. Analysis SHALL run in the background with visible progress, and SHALL stop when the dialog is closed.
 6. The file SHALL only be read.

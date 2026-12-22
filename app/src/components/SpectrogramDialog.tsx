@@ -118,7 +118,7 @@ function ThemeToggle() {
       onClick={() => setThemed(!themed)}
       className="text-muted hover:text-fg rounded-pill flex items-center gap-2 text-xs font-semibold"
     >
-      Theme colours
+      Style
       <span
         aria-hidden
         className={cn(
