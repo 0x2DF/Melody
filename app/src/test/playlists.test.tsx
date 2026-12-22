@@ -41,7 +41,9 @@ const sent = (core: ReturnType<typeof createMockTransport>) =>
   core.calls
     .filter(
       ({ command }) =>
-        !/(_get$|_list$|_state$|_status$|^library_|^history_|^scan_|^search$)/.test(command),
+        !/(_get$|_list$|_state$|_status$|_matches$|^library_|^history_|^scan_|^search$)/.test(
+          command,
+        ),
     )
     .map(({ command, args }) => (args ? [command, args] : [command]))
 
@@ -80,16 +82,36 @@ describe('playlists in the sidebar', () => {
 
 describe('adding to a playlist', () => {
   it('adds a track from its menu', async () => {
-    const { core } = renderAt('/library/songs', playlistLibrary())
+    const { core } = renderAt('/library/songs', { ...playlistLibrary(), entries: {} })
     await userEvent.click(await screen.findByRole('button', { name: 'Options for Track 1' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Add to playlist' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Road trip' }))
 
     expect(sent(core)).toContainEqual([
       'playlist_add',
-      { id: 'mine', scope: { kind: 'tracks', ids: ['1'] } },
+      { id: 'mine', scope: { kind: 'tracks', ids: ['1'] }, skipHeld: false },
     ])
     expect(await screen.findByText('Added 1 song to “Road trip”.')).toBeInTheDocument()
+  })
+
+  it('marks a playlist holding the song and asks before adding it again', async () => {
+    const { core } = renderAt('/library/songs', playlistLibrary())
+    await userEvent.click(await screen.findByRole('button', { name: 'Options for Track 1' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add to playlist' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Road trip.*already added/ }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Already added' })
+    expect(dialog).toHaveAccessibleDescription('This song is already in “Road trip”.')
+    expect(within(dialog).queryByRole('button', { name: /Skip/ })).not.toBeInTheDocument()
+    expect(sent(core).map(([command]) => command)).not.toContain('playlist_add')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add anyway' }))
+
+    expect(await screen.findByText('Added 1 song to “Road trip”.')).toBeInTheDocument()
+    expect(sent(core)).toContainEqual([
+      'playlist_add',
+      { id: 'mine', scope: { kind: 'tracks', ids: ['1'] }, skipHeld: false },
+    ])
   })
 
   it('creates a playlist for the track', async () => {

@@ -20,7 +20,10 @@ pub enum Kind {
     /// The container of Windows Media Audio.
     Asf,
     /// Dolby Digital or Dolby Digital Plus in MP4.
-    Dolby,
+    Dolby {
+        /// Dolby Digital Plus (E-AC-3) rather than Dolby Digital (AC-3).
+        plus: bool,
+    },
     /// MP4 behind ID3v2 tags, often named `.mp3`.
     TaggedMp4 {
         start: u64,
@@ -44,10 +47,9 @@ fn detect(source: &mut dyn MediaSource) -> Option<Kind> {
     let end = source.seek(SeekFrom::End(0)).ok()?;
     let mut file = Boxes(source);
     if file.bytes::<4>(4).as_ref() == Some(b"ftyp") {
-        return Some(if is_dolby(&mut file, end) {
-            Kind::Dolby
-        } else {
-            Kind::Other
+        return Some(match dolby(&mut file, end) {
+            Some(plus) => Kind::Dolby { plus },
+            None => Kind::Other,
         });
     }
     let at = after_id3(&mut file);
@@ -111,24 +113,22 @@ fn waved_mpeg(file: &mut Boxes, mut at: u64, end: u64) -> Option<Kind> {
     None
 }
 
-fn is_dolby(file: &mut Boxes, end: u64) -> bool {
-    let Some(moov) = file.child(Span { start: 0, end }, b"moov") else {
-        return false;
-    };
+/// For a Dolby sound track, whether it is Dolby Digital Plus.
+fn dolby(file: &mut Boxes, end: u64) -> Option<bool> {
+    let moov = file.child(Span { start: 0, end }, b"moov")?;
     for (kind, track) in file.children(moov) {
         if &kind != b"trak" || !file.is_sound(track) {
             continue;
         }
-        let Some(list) = file.path(track, &[b"mdia", b"minf", b"stbl", b"stsd"]) else {
-            return false;
-        };
+        let list = file.path(track, &[b"mdia", b"minf", b"stbl", b"stsd"])?;
         // The first entry's type, after the version, count and entry size.
-        return matches!(
-            file.bytes::<4>(list.start + 12).as_ref(),
-            Some(b"ac-3" | b"ec-3")
-        );
+        return match file.bytes::<4>(list.start + 12).as_ref() {
+            Some(b"ac-3") => Some(false),
+            Some(b"ec-3") => Some(true),
+            _ => None,
+        };
     }
-    false
+    None
 }
 
 /// The contents of one MP4 box.

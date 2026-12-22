@@ -6,6 +6,10 @@ import type { QueueBehaviour } from "./QueueBehaviour";
  */
 export type Settings = { "playback.queueBehaviour": QueueBehaviour, "playback.gapless": boolean, "playback.replayGain": boolean, "recommendations.enabled": boolean, "ui.sidebarCollapsed": boolean, 
 /**
+ * Whether track lists have a Quality column.
+ */
+"ui.showQuality": boolean, 
+/**
  * Where the offline cache goes; empty for the app's own folder.
  */
 "cache.location": string, 

@@ -4,6 +4,7 @@ import type { PlaylistDetail } from './generated/PlaylistDetail'
 import type { PlaylistExport } from './generated/PlaylistExport'
 import type { PlaylistFormat } from './generated/PlaylistFormat'
 import type { PlaylistImport } from './generated/PlaylistImport'
+import type { PlaylistMatches } from './generated/PlaylistMatches'
 import type { PlayScope } from './generated/PlayScope'
 import { transport } from './transport'
 
@@ -29,9 +30,12 @@ export const playlistCreate = (name: string, description?: string) =>
 export const playlistUpdate = (id: string, changes: { name?: string; description?: string }) =>
   invoke<Playlist>('playlist_update', { id, ...changes })
 export const playlistDelete = (id: string) => invoke('playlist_delete', { id })
-/** Resolves with how many tracks were added. */
-export const playlistAdd = (id: string, scope: PlayScope) =>
-  invoke<number>('playlist_add', { id, scope })
+/** Resolves with how many tracks were added, leaving out held ones if asked. */
+export const playlistAdd = (id: string, scope: PlayScope, skipHeld = false) =>
+  invoke<number>('playlist_add', { id, scope, skipHeld })
+/** Which of the user's playlists already hold any of the tracks. */
+export const playlistMatches = (scope: PlayScope) =>
+  invoke<PlaylistMatches>('playlist_matches', { scope })
 export const playlistRemove = (id: string, entryIds: string[]) =>
   invoke('playlist_remove', { id, entryIds })
 export const playlistMove = (id: string, entryId: string, toIndex: number) =>

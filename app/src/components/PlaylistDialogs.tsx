@@ -9,7 +9,8 @@ import {
   type Playlist,
 } from '../ipc/playlists'
 import { showError, showSuccess } from '../notify'
-import { useUiStore, type PlaylistDialog } from '../stores/ui'
+import { useUiStore, type DuplicateAdd, type PlaylistDialog } from '../stores/ui'
+import { addSongs } from './addSongs'
 import { Button } from './Button'
 import { Input } from './Input'
 import { Modal } from './Modal'
@@ -131,6 +132,44 @@ export function EditPlaylistModal({
           onOpenChange(false)
         }}
       />
+    </Modal>
+  )
+}
+
+function held({ count, total, playlist }: DuplicateAdd) {
+  const where = `already in “${playlist.name}”.`
+  if (total === 1) return `This song is ${where}`
+  if (count === total) return `All ${plural(total, 'song')} are ${where}`
+  return `${count.toLocaleString()} of ${plural(total, 'song')} ${count === 1 ? 'is' : 'are'} ${where}`
+}
+
+/** Asks what to do when a playlist already holds what is being added. */
+export function DuplicateSongsModal() {
+  const pending = useUiStore((state) => state.duplicateAdd)
+  const setPending = useUiStore((state) => state.setDuplicateAdd)
+  const add = (skipHeld: boolean) => {
+    if (!pending) return
+    setPending(null)
+    addSongs(pending.playlist, pending.scope, skipHeld).catch(showError)
+  }
+  return (
+    <Modal
+      open={pending !== null}
+      onOpenChange={(open) => !open && setPending(null)}
+      title="Already added"
+      description={pending ? held(pending) : undefined}
+    >
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => setPending(null)}>
+          Cancel
+        </Button>
+        {pending && pending.count < pending.total && (
+          <Button variant="ghost" onClick={() => add(true)}>
+            Skip {pending.count === 1 ? 'it' : 'them'}
+          </Button>
+        )}
+        <Button onClick={() => add(false)}>Add anyway</Button>
+      </div>
     </Modal>
   )
 }

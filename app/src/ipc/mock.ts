@@ -14,6 +14,7 @@ export const defaultSettings: Settings = {
   'playback.replayGain': false,
   'recommendations.enabled': true,
   'ui.sidebarCollapsed': false,
+  'ui.showQuality': true,
   'cache.location': '',
   'cache.limitBytes': 5 * 1024 ** 3,
   'cache.whileStreaming': true,
@@ -33,6 +34,8 @@ export const mockTrack = (id: string, overrides: Partial<Track> = {}): Track => 
   artistId: 'artist',
   genres: [],
   durationMs: 65_000,
+  codec: 'MP3',
+  bitrateKbps: 320,
   trackKey: id,
   availability: 'available',
   ...overrides,
@@ -318,8 +321,22 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
       library.playlists = library.playlists.filter((list) => list.id !== id)
       emit('playlists:changed', null)
     },
-    playlist_add: ({ id, scope }) => {
-      const added = tracksOf(scope as Record<string, unknown>)
+    playlist_matches: ({ scope }) => {
+      const asked = tracksOf(scope as Record<string, unknown>)
+      const playlists = library.playlists
+        .filter((list) => list.kind === 'user')
+        .map((list) => {
+          const held = new Set(entriesOf(list.id).map((item) => item.track.id))
+          return { id: list.id, count: asked.filter((track) => held.has(track.id)).length }
+        })
+        .filter((match) => match.count > 0)
+      return { total: asked.length, playlists }
+    },
+    playlist_add: ({ id, scope, skipHeld }) => {
+      const held = new Set(entriesOf(id).map((item) => item.track.id))
+      const added = tracksOf(scope as Record<string, unknown>).filter(
+        (track) => !skipHeld || !held.has(track.id),
+      )
       entriesOf(id).push(...added.map((track) => mockItem(track, `entry-${nextId++}`)))
       touch(id)
       return added.length

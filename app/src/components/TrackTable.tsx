@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
 import { IoArrowDown, IoArrowUp, IoPlay } from 'react-icons/io5'
 import { Link, useNavigate } from 'react-router'
-import { formatDuration } from '../format'
+import { formatDuration, formatQuality } from '../format'
 import type { Track, TrackSort } from '../ipc/library'
 import { queuePlay, type PlayScope } from '../ipc/player'
 import { run } from '../run'
 import { usePlayerStore } from '../stores/player'
+import { useShowQuality } from '../useSettings'
 import { ActionMenu } from './ActionMenu'
 import { Artwork } from './Artwork'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
@@ -20,6 +21,8 @@ import { useListVirtualizer } from './useListVirtualizer'
 const ROW_HEIGHT = 56
 /** Shown only where the table has room. */
 const wide = 'hidden @2xl:flex'
+/** The Quality column needs more room still. */
+const widest = 'hidden @3xl:flex'
 
 export interface Sorting {
   sort: TrackSort
@@ -43,6 +46,11 @@ interface Props {
 const COLUMNS = {
   list: 'grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_2.25rem_2rem_4rem_2.25rem] @2xl:grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_2.25rem_2rem_4rem_2.25rem]',
   album: 'grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_2.25rem_2rem_4rem_2.25rem]',
+}
+/** Added to the columns above when there is a Quality column. */
+const QUALITY_COLUMNS = {
+  list: '@3xl:grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_6rem_2.25rem_2rem_4rem_2.25rem]',
+  album: '@3xl:grid-cols-[3rem_minmax(0,4fr)_minmax(0,3fr)_6rem_2.25rem_2rem_4rem_2.25rem]',
 }
 
 function HeaderCell({
@@ -94,6 +102,7 @@ export function TrackTable({
 }: Props) {
   const navigate = useNavigate()
   const offline = useOfflineActions()
+  const showQuality = useShowQuality()
   const playingId = usePlayerStore((state) => state.player?.current?.track.id)
   const { listRef, virtualizer, margin } = useListVirtualizer(total, ROW_HEIGHT)
   const rows = virtualizer.getVirtualItems()
@@ -103,7 +112,11 @@ export function TrackTable({
     onRange?.(first, last)
   }, [first, last, onRange])
 
-  const grid = cn('grid items-center gap-4 px-4', COLUMNS[variant])
+  const grid = cn(
+    'grid items-center gap-4 px-4',
+    COLUMNS[variant],
+    showQuality && QUALITY_COLUMNS[variant],
+  )
   const link = 'hover:text-fg truncate hover:underline'
 
   return (
@@ -115,6 +128,11 @@ export function TrackTable({
           <HeaderCell label="Artist" sort="artist" sorting={sorting} />
           {variant === 'list' && (
             <HeaderCell label="Album" sort="album" sorting={sorting} className={wide} />
+          )}
+          {showQuality && (
+            <div role="columnheader" className={widest}>
+              Quality
+            </div>
           )}
           <div role="columnheader" aria-label="Favorite" />
           <div role="columnheader" aria-label="Availability" />
@@ -189,6 +207,11 @@ export function TrackTable({
                       <Link to={`/album/${track.albumId}`} className={link}>
                         {track.album}
                       </Link>
+                    </div>
+                  )}
+                  {showQuality && (
+                    <div role="cell" className={cn(widest, 'whitespace-nowrap')}>
+                      {formatQuality(track)}
                     </div>
                   )}
                   <div role="cell">

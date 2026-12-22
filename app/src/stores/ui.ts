@@ -1,6 +1,14 @@
 import { create } from 'zustand'
 import type { PlayScope } from '../ipc/player'
 
+export interface DuplicateAdd {
+  playlist: { id: string; name: string }
+  scope: PlayScope
+  /** How many of the `total` songs the playlist holds already. */
+  count: number
+  total: number
+}
+
 /** What the "new playlist" dialog was opened for. */
 export interface PlaylistDialog {
   /** Tracks to add to the new playlist. */
@@ -26,6 +34,9 @@ interface UiState {
   setSignInOpen: (open: boolean) => void
   playlistDialog: PlaylistDialog | null
   setPlaylistDialog: (dialog: PlaylistDialog | null) => void
+  /** An add waiting to hear what to do about songs already there. */
+  duplicateAdd: DuplicateAdd | null
+  setDuplicateAdd: (add: DuplicateAdd | null) => void
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -42,4 +53,6 @@ export const useUiStore = create<UiState>()((set) => ({
   setSignInOpen: (signInOpen) => set({ signInOpen }),
   playlistDialog: null,
   setPlaylistDialog: (playlistDialog) => set({ playlistDialog }),
+  duplicateAdd: null,
+  setDuplicateAdd: (duplicateAdd) => set({ duplicateAdd }),
 }))

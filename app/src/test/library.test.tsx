@@ -68,6 +68,26 @@ describe('library views', () => {
     expect(screen.getByText('2 songs')).toBeInTheDocument()
   })
 
+  it('shows each track’s quality, unless that is switched off', async () => {
+    const core = renderAt('/library/songs', {
+      ...music,
+      tracks: [mockTrack('1'), mockTrack('2', { codec: 'FLAC', bitrateKbps: 900 })],
+    })
+
+    const table = await screen.findByRole('table', { name: 'Songs' })
+    expect(await within(table).findByText('MP3 320')).toBeInTheDocument()
+    expect(within(table).getByText('FLAC')).toBeInTheDocument()
+
+    await act(() => core.transport.invoke('settings_set', { key: 'ui.showQuality', value: false }))
+
+    await waitFor(() =>
+      expect(
+        within(table).queryByRole('columnheader', { name: 'Quality' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(within(table).queryByText('MP3 320')).not.toBeInTheDocument()
+  })
+
   it('sorts and filters songs in the core', async () => {
     const core = renderAt('/library/songs', { ...music, tracks: [mockTrack('1')] })
     const query = () => core.calls.findLast((call) => call.command === 'library_tracks')?.args

@@ -274,6 +274,7 @@ fn item_tracks(
             stream_url: download(site, item, name)?.into(),
             artwork_url: Some(artwork.to_string()),
             extension: remote::extension(name, None),
+            bitrate_kbps: None,
             ..RemoteTrack::default()
         });
     }

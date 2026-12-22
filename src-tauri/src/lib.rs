@@ -161,6 +161,7 @@ pub fn run() {
             commands::playlist_update,
             commands::playlist_delete,
             commands::playlist_add,
+            commands::playlist_matches,
             commands::playlist_remove,
             commands::playlist_move,
             commands::playlist_export,

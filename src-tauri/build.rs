@@ -43,6 +43,7 @@ const COMMANDS: &[&str] = &[
     "playlist_update",
     "playlist_delete",
     "playlist_add",
+    "playlist_matches",
     "playlist_remove",
     "playlist_move",
     "playlist_export",

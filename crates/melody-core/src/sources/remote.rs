@@ -42,6 +42,7 @@ pub(crate) struct RemoteTrack {
     pub lyrics_url: Option<String>,
     /// A hint for probing the format.
     pub extension: Option<String>,
+    pub bitrate_kbps: Option<u32>,
 }
 
 /// What a refresh found.
@@ -78,6 +79,25 @@ impl Problems {
             count => format!("{count} entries were skipped. The first: {first}."),
         })
     }
+}
+
+/// What to call the audio of a source track, going by its extension. A source
+/// names only the container where that holds more than one codec.
+pub(crate) fn codec(extension: &str) -> Option<&'static str> {
+    Some(match extension {
+        "mp3" => "MP3",
+        "flac" => "FLAC",
+        "alac" => "ALAC",
+        "aac" => "AAC",
+        "m4a" | "mp4" => "M4A",
+        "ogg" | "oga" => "OGG",
+        "opus" => "Opus",
+        "wav" => "WAV",
+        "aif" | "aiff" => "AIFF",
+        "ape" => "APE",
+        "wma" => "WMA",
+        _ => return None,
+    })
 }
 
 /// Trimmed text without control characters, `None` when nothing is left.

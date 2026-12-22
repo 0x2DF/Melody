@@ -220,6 +220,14 @@ export function SettingsView() {
           <Section title="Appearance">
             {settings.data && <SkinPicker value={settings.data['ui.skin']} />}
             {settings.data && <WindowLookPicker settings={settings.data} />}
+            {settings.data && (
+              <SettingSwitch
+                setting="ui.showQuality"
+                label="Quality column"
+                hint="Show each track’s format and bitrate in lists, where the window has room."
+                value={settings.data['ui.showQuality']}
+              />
+            )}
           </Section>
         )}
         {tab === 'library' && (

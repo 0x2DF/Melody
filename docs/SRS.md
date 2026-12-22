@@ -141,6 +141,7 @@ The same views adapt to a phone layout:
 5. WHEN browsing any library view THEN a shuffle action SHALL shuffle all tracks in that scope, including subfolders in the Folders view.
 6. Scanning SHALL run in the background with visible progress, and the library SHALL be usable during a scan.
 7. Audio files SHALL never be copied, moved, modified or uploaded by the scan.
+8. Track lists SHALL have a Quality column giving each track's codec, with its bitrate for lossy audio (e.g. `FLAC`, `MP3 320`), shown where the window has room. A source track shows what its source reports, which MAY be the container alone or nothing.
 
 **Edge Cases:**
 - IF a file is corrupt or unsupported THEN the system SHALL skip it and list it in a scan report.
@@ -254,6 +255,7 @@ The same views adapt to a phone layout:
 6. Playlists SHALL be stored locally on the device only, with no remote storage and no cross-device synchronisation.
 7. Playlists SHALL be exportable and importable as M3U8 and as Melody JSON.
 8. A playlist SHALL hold at most 2,048 entries. A user SHALL be able to have at least 1,000 playlists.
+9. WHEN tracks are being added THEN the playlists that already hold any of them SHALL be marked. WHEN one of those is chosen THEN the system SHALL ask whether to add them anyway, skip those already there, or cancel. The same track means the same file or source item, or the same artist and title with about the same length.
 
 **Edge Cases:**
 - IF an addition would exceed 2,048 entries THEN it SHALL be refused with a message.
@@ -499,7 +501,7 @@ The same views adapt to a phone layout:
 
 **Acceptance Criteria:**
 1. Settings SHALL be grouped into tabs, one category shown at a time: Appearance; Library (Library, Data); Playback (Playback, Shortcuts); Sources (Sources, Offline cache); Account (Account, Reset). Settings SHALL include:
-   - **Appearance:** the skin, the title bar and the window's transparency, each applied as soon as it is chosen.
+   - **Appearance:** the skin, the title bar and the window's transparency, each applied as soon as it is chosen; and whether track lists have the Quality column (on by default).
    - **Library:** scan folders, rescan, scan report.
    - **Playback:** queue behaviour (replace or add), gapless, volume normalisation (ReplayGain).
    - **Sources:** catalog sources and preset source visibility. Registered only.

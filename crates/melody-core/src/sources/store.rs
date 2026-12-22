@@ -209,15 +209,15 @@ pub(super) fn upsert(
             "INSERT INTO tracks (id, origin, source_id, item_id, title, artist, album,
                  album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold,
                  album_fold, track_no, disc_no, year, genres_json, genre, duration_ms, mbid,
-                 track_key)
+                 track_key, codec, bitrate_kbps)
              VALUES (?1, ?23, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                 ?15, ?16, ?17, ?18, ?19, ?20, ?21)
+                 ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?24, ?25)
              ON CONFLICT (id) DO UPDATE SET
                  title = ?4, artist = ?5, album = ?6, album_artist = ?7, listed_artist = ?8,
                  album_id = ?9, artist_id = ?10, title_fold = ?11, artist_fold = ?12,
                  album_fold = ?13, track_no = ?14, disc_no = ?15, year = ?16,
                  genres_json = ?17, genre = ?18, duration_ms = ?19, mbid = ?20,
-                 track_key = ?21,
+                 track_key = ?21, codec = ?24, bitrate_kbps = ?25,
                  -- A new cover is fetched again.
                  artwork_id = CASE WHEN
                      (SELECT artwork_url FROM source_tracks WHERE track_id = ?1) IS ?22
@@ -247,6 +247,8 @@ pub(super) fn upsert(
             identity::track_key(&track.artist, &track.title),
             track.artwork_url,
             origin,
+            track.extension.as_deref().and_then(super::remote::codec),
+            track.bitrate_kbps,
         ])?;
     connection
         .prepare_cached(

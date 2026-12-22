@@ -64,6 +64,12 @@ pub struct Track {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artwork_id: Option<String>,
     pub availability: Availability,
+    /// The audio's codec, or for a source track whose codec is not known, its
+    /// container.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
@@ -453,6 +459,23 @@ pub struct PlaylistExport {
     pub saved: u32,
     /// Entries left out because no file could be named for them (M3U8 only).
     pub skipped: u32,
+}
+
+/// A playlist that holds some of the tracks asked about.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct PlaylistMatch {
+    pub id: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct PlaylistMatches {
+    /// The tracks asked about.
+    pub total: u32,
+    /// Only the playlists that hold any of them.
+    pub playlists: Vec<PlaylistMatch>,
 }
 
 /// What a finished import made.

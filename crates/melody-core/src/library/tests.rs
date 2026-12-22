@@ -308,6 +308,23 @@ fn rescans_pick_up_only_what_changed() {
 }
 
 #[test]
+fn a_file_indexed_without_its_codec_is_read_again() {
+    let fixture = Fixture::new();
+    fixture.add("one.wav", song("One", "A", "X"));
+    fixture.add_folder("");
+    assert_eq!(fixture.scan(), added(1));
+    let db = Database::open(&fixture._data.path().join("melody.db")).unwrap();
+    db.write(|c| Ok(c.execute("UPDATE tracks SET codec = NULL, bitrate_kbps = NULL", [])?))
+        .unwrap();
+
+    assert_eq!(fixture.scan().updated, 1);
+    let track = fixture.by_title("One");
+    assert_eq!(track.codec.as_deref(), Some("WAV"));
+    assert!(track.bitrate_kbps.is_some());
+    assert_eq!(fixture.scan(), ScanSummary::default());
+}
+
+#[test]
 fn a_restored_file_gets_its_old_id_back() {
     let fixture = Fixture::new();
     fixture.add("one.wav", song("One", "A", "X"));

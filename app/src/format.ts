@@ -9,6 +9,12 @@ export function formatDuration(ms: number): string {
     : `${minutes}:${seconds}`
 }
 
+const LOSSLESS = new Set(['FLAC', 'ALAC', 'WAV', 'AIFF', 'APE'])
+
+/** `FLAC`, or `MP3 320`: a bitrate says little about lossless audio. */
+export const formatQuality = ({ codec, bitrateKbps }: { codec?: string; bitrateKbps?: number }) =>
+  !codec ? '' : LOSSLESS.has(codec) || !bitrateKbps ? codec : `${codec} ${bitrateKbps}`
+
 export const plural = (count: number, noun: string) =>
   `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`
 

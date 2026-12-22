@@ -31,7 +31,7 @@ pub(crate) const TRACK_COLUMNS: &str = "t.id, t.origin, t.title, t.artist, t.alb
             AND NOT EXISTS (SELECT 1 FROM source_tracks m WHERE m.track_id = t.id AND m.missing)
             THEN 'available'
         ELSE 'unavailable'
-    END";
+    END, t.codec, t.bitrate_kbps";
 
 /// Selects the tracks whose `pk` is chosen by `ids`. Choosing them first, from
 /// indexes alone, means only the rows returned are ever joined.
@@ -77,6 +77,8 @@ pub(crate) fn track(row: &Row) -> rusqlite::Result<Track> {
         track_key: row.get(14)?,
         artwork_id: row.get(15)?,
         availability,
+        codec: row.get(19)?,
+        bitrate_kbps: row.get(20)?,
     })
 }
 

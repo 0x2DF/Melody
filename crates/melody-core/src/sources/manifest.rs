@@ -220,6 +220,7 @@ impl Reader {
             lyrics_url: optional(&entry.lyrics),
             stream_url: url.into(),
             extension,
+            bitrate_kbps: None,
             title,
         })
     }
