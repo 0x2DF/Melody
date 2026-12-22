@@ -216,7 +216,7 @@ export function SpectrogramDialog() {
     <Modal
       open={track !== null}
       onOpenChange={(open) => !open && setTrack(null)}
-      title={track ? `Spectrogram of ${track.title}` : 'Spectrogram'}
+      title={track ? `${track.artist} - ${track.title}` : ''}
       actions={<ViewSwitch />}
       className="w-[calc(100%-2rem)] max-w-5xl"
     >
