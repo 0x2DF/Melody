@@ -33,24 +33,25 @@ async function open() {
 }
 
 beforeEach(() => {
-  useUiStore.setState({ spectrogramTrack: null, spectrogramView: 'normal' })
+  useUiStore.setState({ spectrogramTrack: null, spectrogramThemed: true })
   // jsdom draws nothing.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
 })
 
 describe('the spectrogram', () => {
-  it('is drawn for a local file, in either of two views', async () => {
+  it('is drawn for a local file, in theme colours until switched off', async () => {
     const core = renderSongs()
     await open()
 
     expect(await screen.findByRole('img', { name: 'Spectrogram' })).toBeInTheDocument()
     expect(screen.getByText('MP3 320 · 48,000 Hz · 2 channels · window 2048, Hann')).toBeVisible()
     expect(screen.getByText('20 kHz')).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked()
+    const toggle = screen.getByRole('switch', { name: 'Theme colours' })
+    expect(toggle).toBeChecked()
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Theme' }))
+    await userEvent.click(toggle)
 
-    expect(screen.getByRole('radio', { name: 'Theme' })).toBeChecked()
+    expect(toggle).not.toBeChecked()
     expect(core.calls.filter((call) => call.command === 'spectrogram_get')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(core.calls.map((call) => call.command)).not.toContain('spectrogram_cancel')

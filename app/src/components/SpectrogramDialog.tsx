@@ -11,16 +11,11 @@ import {
   type Spectrogram,
 } from '../ipc/spectrogram'
 import { toAppError } from '../ipc/errors'
-import { useUiStore, type SpectrogramView } from '../stores/ui'
+import { useUiStore } from '../stores/ui'
 import { useSettings } from '../useSettings'
 import { cn } from './cn'
 import { Modal } from './Modal'
 import { NORMAL_STOPS, palette, pixels, themeStops, type Stops } from './spectrogramColors'
-
-const VIEWS: { id: SpectrogramView; label: string }[] = [
-  { id: 'normal', label: 'Normal' },
-  { id: 'theme', label: 'Theme' },
-]
 
 /** Numbers each analysis, so that only the one meant is cancelled. */
 let requests = 0
@@ -58,15 +53,12 @@ function Canvas({ picture, stops }: { picture: Spectrogram; stops: Stops }) {
 }
 
 /** The picture with its time, frequency and level scales. */
-function Plot({ picture, view }: { picture: Spectrogram; view: SpectrogramView }) {
-  // A skin changes the colours of the theme view.
+function Plot({ picture, themed }: { picture: Spectrogram; themed: boolean }) {
+  // A change of skin changes the themed colours.
   const skin = useSettings().data?.['ui.skin']
   const stops = useMemo(
-    () =>
-      view === 'normal' || !skin
-        ? NORMAL_STOPS
-        : themeStops(getComputedStyle(document.documentElement)),
-    [view, skin],
+    () => (themed && skin ? themeStops(getComputedStyle(document.documentElement)) : NORMAL_STOPS),
+    [themed, skin],
   )
   const top = picture.sampleRate / 2
   const seconds = picture.durationMs / 1000
@@ -114,33 +106,39 @@ function Plot({ picture, view }: { picture: Spectrogram; view: SpectrogramView }
   )
 }
 
-/** A segmented switch between the two looks. */
-function ViewSwitch() {
-  const view = useUiStore((state) => state.spectrogramView)
-  const setView = useUiStore((state) => state.setSpectrogramView)
+/** Between the skin's colours and the usual analyser ones. */
+function ThemeToggle() {
+  const themed = useUiStore((state) => state.spectrogramThemed)
+  const setThemed = useUiStore((state) => state.setSpectrogramThemed)
   return (
-    <div role="radiogroup" aria-label="View" className="bg-elevated rounded-pill flex p-0.5">
-      {VIEWS.map(({ id, label }) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={view === id}
-          onClick={() => setView(id)}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={themed}
+      onClick={() => setThemed(!themed)}
+      className="text-muted hover:text-fg rounded-pill flex items-center gap-2 text-xs font-semibold"
+    >
+      Theme colours
+      <span
+        aria-hidden
+        className={cn(
+          'rounded-pill flex h-5 w-9 p-0.5 transition-colors',
+          themed ? 'bg-accent' : 'bg-control',
+        )}
+      >
+        <span
           className={cn(
-            'rounded-pill px-3 py-1 text-xs font-semibold transition-colors',
-            view === id ? 'bg-panel text-fg shadow' : 'text-muted hover:text-fg',
+            'rounded-pill size-4 transition-transform',
+            themed ? 'bg-on-accent translate-x-4' : 'bg-fg',
           )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+        />
+      </span>
+    </button>
   )
 }
 
 function Analysis({ track }: { track: Track }) {
-  const view = useUiStore((state) => state.spectrogramView)
+  const themed = useUiStore((state) => state.spectrogramThemed)
   const [progress, setProgress] = useState(0)
   const [request] = useState(() => ++requests)
   const { data, error } = useQuery({
@@ -187,9 +185,9 @@ function Analysis({ track }: { track: Track }) {
   return (
     <>
       {data ? (
-        <figure className={cn('rounded-md p-3', view === 'normal' && 'bg-black text-white')}>
+        <figure className={cn('rounded-md p-3', !themed && 'bg-black text-white')}>
           <figcaption className="mb-3 text-xs">{details?.filter(Boolean).join(' · ')}</figcaption>
-          <Plot picture={data} view={view} />
+          <Plot picture={data} themed={themed} />
         </figure>
       ) : error ? (
         <p role="alert" className="text-danger">
@@ -217,7 +215,7 @@ export function SpectrogramDialog() {
       open={track !== null}
       onOpenChange={(open) => !open && setTrack(null)}
       title={track ? `${track.artist} - ${track.title}` : ''}
-      actions={<ViewSwitch />}
+      actions={<ThemeToggle />}
       className="w-[calc(100%-2rem)] max-w-5xl"
     >
       {track && <Analysis key={track.id} track={track} />}

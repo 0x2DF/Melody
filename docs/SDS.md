@@ -753,7 +753,7 @@ Settings are stored as key/value JSON in the `settings` table. Each change is wr
 - **Analysis** (`melody-audio::spectrogram`): the whole file at its own sample rate, without ReplayGain or the clipping that playback applies to a downmix. 2048-sample Hann windows, each starting 1024 after the last; the power of the left and right sides is averaged, so nothing out of phase cancels. Columns are averaged in pairs as they accumulate, leaving 1,200 to 2,400 for a file long enough, each of 1,025 frequencies.
 - **Levels:** one byte each, 0 to -120 dB, of the transform's power over the window length squared (Spek's scale: a full-scale sine reads -12 dB).
 - **IPC:** the answer is raw bytes: sample rate, channel count and duration as little-endian `u32`s, then the levels. One analysis runs at a time: starting one cancels the last, and `spectrogram_cancel` stops the request it names.
-- **UI:** `SpectrogramDialog` draws the levels on a canvas with a palette of 256 colours. Theme view runs from the panel colour through the accent to the text colour, so louder stands out on dark and light skins alike.
+- **UI:** `SpectrogramDialog` draws the levels on a canvas with a palette of 256 colours. Themed colours run from the panel colour through the accent to the text colour, so louder stands out on dark and light skins alike.
 
 ---
 
