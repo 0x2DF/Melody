@@ -6,7 +6,8 @@ publish.workspace = true
 
 [lib]
 name = "melody_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop links the rlib only. A mobile build also needs "staticlib" and "cdylib".
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -17,6 +17,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
 
+# File and line numbers in backtraces, without the variable and type data that
+# makes up much of the build folder.
+[profile.dev]
+debug = "line-tables-only"
+
 # Decoding and analysing audio is many times slower unoptimised, which a
 # development build would feel in every spectrogram.
 [profile.dev.package]
