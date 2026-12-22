@@ -133,6 +133,7 @@ pub fn run() {
             commands::history_recent,
             commands::library_folder,
             commands::track_get,
+            commands::track_reveal,
             commands::search,
             commands::player_get,
             commands::play,

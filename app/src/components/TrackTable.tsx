@@ -13,6 +13,7 @@ import { cn } from './cn'
 import { LikeButton } from './LikeButton'
 import { useOfflineActions } from './offline'
 import { queueActions } from './queueActions'
+import { revealActions } from './revealActions'
 import { SourceBadge } from './SourceBadge'
 import { useListVirtualizer } from './useListVirtualizer'
 
@@ -208,6 +209,7 @@ export function TrackTable({
                           label: 'Add to playlist',
                           playlistScope: { kind: 'tracks', ids: [track.id] },
                         },
+                        ...revealActions(track),
                         ...offline({ kind: 'track', id: track.id }, track.origin !== 'library'),
                         {
                           label: 'Go to album',

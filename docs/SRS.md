@@ -101,7 +101,7 @@ When an Unregistered user opens a gated view, the system SHALL show a sign-in sp
    - **Centre:** shuffle, previous, play/pause, next, repeat, and a seek bar with elapsed and total time.
    - **Right:** lyrics, current queue, volume with mute, and an options menu.
 4. **Overlays:** Detailed Track View, Current Queue View, and modals (sign in, add source, create playlist, autofill, Jam join).
-5. **Mini player** (desktop; a window of its own, opened from the player bar): art, title and artist, a seek bar, shuffle, previous, play/pause, next, repeat, volume with mute, the next track in the queue, and a button back to the main window (Requirement 22).
+5. **Mini player** (desktop; a window of its own, opened from the player bar): art, title and artist, a Favorite button, a seek bar, shuffle, previous, play/pause, next, repeat, volume with mute, the next track in the queue, and a button back to the main window (Requirement 22).
 
 ### 3.3 Future Android Layout
 The same views adapt to a phone layout:
@@ -165,6 +165,7 @@ The same views adapt to a phone layout:
 7. Keyboard shortcuts SHALL cover play/pause, next, previous, seek and volume.
 8. The player bar options menu SHALL offer:
    - Add to playlist
+   - Open in File Explorer (Requirement 3, criterion 12)
    - Remove from queue
    - Go to album
    - Go to artist
@@ -173,6 +174,7 @@ The same views adapt to a phone layout:
 9. WHEN the queue is empty and no radio is playing THEN the player bar SHALL be hidden.
 10. WHEN previous is used more than 3 seconds into a track THEN the track SHALL restart; otherwise the previous entry SHALL play.
 11. Volume and mute SHALL persist across restarts.
+12. WHEN a track has a file on the device (a local file that is present, or a playable offline copy of a source track) THEN its options menu in track lists, playlists, the queue and the player bar SHALL offer Open in File Explorer, which opens the folder holding that file with the file selected.
 
 **Edge Cases:**
 - IF a track cannot be played (missing file, unreachable source, decode error) THEN the system SHALL skip to the next track and show a notice.
@@ -214,6 +216,7 @@ The same views adapt to a phone layout:
 4. Removing an entry SHALL remove only that instance.
 5. Unavailable entries SHALL be visibly marked.
 6. WHEN the queue is empty THEN the view SHALL show an empty state.
+7. Each entry SHALL have an options menu offering Add to playlist and, per Requirement 3, Open in File Explorer.
 
 **Edge Cases:**
 - IF the current entry is moved THEN playback SHALL continue uninterrupted.
@@ -536,7 +539,7 @@ The same views adapt to a phone layout:
 
 **Acceptance Criteria:**
 1. The player bar SHALL have a Mini player button that opens a small window and minimizes the main window.
-2. The mini player SHALL show the current track's art, title and artist, a seek bar with elapsed and total time, shuffle, previous, play/pause, next, repeat, volume with mute, and the title and artist of the next track in the queue (or that none follows).
+2. The mini player SHALL show the current track's art, title and artist, a Favorite button, a seek bar with elapsed and total time, shuffle, previous, play/pause, next, repeat, volume with mute, and the title and artist of the next track in the queue (or that none follows).
 3. The mini player SHALL stay above other windows, have no frame, move when dragged by its background or text, and not be resizable. It SHALL take the chosen skin and transparency.
 4. The mini player SHALL stay in step with the main window: a change made in either appears in both.
 5. WHEN the user presses Back to Melody, or closes the mini player another way, THEN the system SHALL close it and bring the main window back.

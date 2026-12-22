@@ -306,6 +306,14 @@ impl Cache {
         Ok(())
     }
 
+    /// The complete copy of a track, when there is one.
+    pub(crate) fn copy_of(&self, track_id: &str) -> Result<Option<PathBuf>> {
+        let path = store::complete_path(&self.inner.db, track_id)?;
+        Ok(path
+            .map(|path| self.resolve(&path))
+            .filter(|path| path.is_file()))
+    }
+
     /// A catalog track's audio: the cached copy, or else a download of it.
     pub(crate) fn open(&self, track_id: &str, source_id: &str, url: &str) -> Result<Opened> {
         if let Some(path) = store::complete_path(&self.inner.db, track_id)?

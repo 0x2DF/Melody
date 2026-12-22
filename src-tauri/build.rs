@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "history_recent",
     "library_folder",
     "track_get",
+    "track_reveal",
     "search",
     "player_get",
     "play",

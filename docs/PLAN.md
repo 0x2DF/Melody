@@ -155,6 +155,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - `usePlayerStore`, `useQueueStore` mirroring core events.
 - Unavailable and locked states on every play action.
 - "Play next" and "Add to queue" on every track row and card.
+- "Open in File Explorer" in the menus of track rows, playlist rows, queue entries and the player bar, for a track with a file on the device (`track_reveal`; SRS Requirement 3).
 - Shuffle-all in every library scope, including Folders with subfolders.
 - Current Queue View: history dimmed, now playing, up next, source indicators, drag-to-reorder with `dnd-kit`, remove, empty state, rollback on failed reorder.
 - Detailed Track View: large artwork, metadata, source, full controls, actions, back; lyrics and similar panes as placeholders.
@@ -190,8 +191,8 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 ### UI
 - Sidebar playlist list with "+" create modal.
 - Playlist view with gradient header, play/shuffle, editable name and description, drag-to-reorder, source badges (`SourceBadge`), suggested marker (used by autofill later).
-- Add to playlist from rows, the player bar menu and the Detailed Track View; save queue as playlist.
-- Favorite (`LikeButton`) in the player bar, Detailed Track View and rows.
+- Add to playlist from rows, queue entries, the player bar menu and the Detailed Track View; save queue as playlist.
+- Favorite (`LikeButton`) in the player bar, mini player, Detailed Track View and rows.
 - Import/export actions.
 - `LyricsPane`: synced highlight and scroll driven by `player:position` with binary search, click-to-seek, static text, "Lyrics not available".
 
@@ -429,7 +430,7 @@ Checks by hand in the running app:
 - An icon for each skin, shown in Settings and on the running window and taskbar; under Evergreen the window shows the app icon.
 - Settings → Appearance: choose a skin; `ui.skin` setting.
 - A custom title bar in three styles (or the system's) with minimize, full screen and exit, and window transparency from solid to Mica, Acrylic and see-through; `ui.titleBar` and `ui.transparency` settings.
-- A mini player: a small, frameless, always-on-top second window with the current track, seek bar, transport, volume and the next track, opened from the player bar and remembering its place (`mini_player_open`, `mini_player_close`, `ui.miniPlayerPosition`; SRS Requirement 22, SDS §4.8).
+- A mini player: a small, frameless, always-on-top second window with the current track, Favorite button, seek bar, transport, volume and the next track, opened from the player bar and remembering its place (`mini_player_open`, `mini_player_close`, `ui.miniPlayerPosition`; SRS Requirement 22, SDS §4.8).
 - Contrast tests over every skin.
 
 Views added by later phases are built from the same tokens and checked in every skin.

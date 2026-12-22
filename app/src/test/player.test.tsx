@@ -58,6 +58,39 @@ const sent = (core: ReturnType<typeof createMockTransport>) =>
 
 const bar = () => screen.findByRole('region', { name: 'Player' })
 
+describe('track menus', () => {
+  const openMenu = async (scope: HTMLElement, name: string) =>
+    userEvent.click(await within(scope).findByRole('button', { name }))
+
+  it('adds a queued song to a playlist, and shows its file', async () => {
+    const { core } = renderAt('/', { ...playing, tracks: entries.map((entry) => entry.track) })
+    await userEvent.click(within(await bar()).getByRole('button', { name: 'Queue' }))
+    const queue = await screen.findByRole('complementary', { name: 'Queue' })
+
+    await openMenu(queue, 'Options for Track 1')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in File Explorer' }))
+    await openMenu(queue, 'Options for Track 1')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Add to playlist' }))
+    await userEvent.keyboard('{ArrowRight}')
+    expect(await screen.findByRole('menuitem', { name: 'New playlist…' })).toBeInTheDocument()
+
+    expect(sent(core)).toContainEqual(['track_reveal', { id: '1' }])
+  })
+
+  it('offers no file where there is none on the device', async () => {
+    renderAt('/')
+    await userEvent.click(within(await bar()).getByRole('button', { name: 'Queue' }))
+    const queue = await screen.findByRole('complementary', { name: 'Queue' })
+
+    await openMenu(queue, 'Options for Track 3')
+
+    expect(await screen.findByRole('menuitem', { name: 'Add to playlist' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Open in File Explorer' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
 describe('player bar', () => {
   it('is hidden while the queue is empty', async () => {
     const { core } = renderAt('/', { folders: [mockFolder('Music')] })

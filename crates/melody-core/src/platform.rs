@@ -109,6 +109,12 @@ pub trait FileDialogs: Send + Sync {
     ) -> Result<Option<String>>;
 }
 
+/// The system's file manager.
+pub trait FileManager: Send + Sync {
+    /// Opens the folder that holds `file`, with the file selected.
+    fn reveal(&self, file: &FileRef) -> Result<()>;
+}
+
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>>;
     fn set(&self, key: &str, value: &str) -> Result<()>;
@@ -159,6 +165,7 @@ pub struct Platform {
     pub library_fs: Arc<dyn LibraryFs>,
     pub folder_picker: Arc<dyn FolderPicker>,
     pub file_dialogs: Arc<dyn FileDialogs>,
+    pub file_manager: Arc<dyn FileManager>,
     pub secrets: Arc<dyn SecretStore>,
     pub media_controls: Arc<dyn MediaControls>,
     pub playback_host: Arc<dyn PlaybackHost>,

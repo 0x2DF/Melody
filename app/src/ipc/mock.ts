@@ -288,6 +288,7 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     explore_genres: () => ['jazz', 'rock'],
     explore_genre: () => ({ tracks: library.tracks, unreachable: library.unreachable }),
     sources_recent_albums: () => library.sourceAlbums,
+    track_reveal: () => undefined,
     mini_player_open: () => undefined,
     mini_player_close: () => undefined,
     player_get: () => library.player,

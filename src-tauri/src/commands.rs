@@ -155,6 +155,17 @@ pub async fn track_get(library: State<'_, Library>, id: String) -> Result<Track>
     with_library(library, move |library| library.track(&id)).await
 }
 
+/// Shows the file that holds a track. The UI names the track, never a path.
+#[tauri::command]
+pub async fn track_reveal(
+    platform: State<'_, Platform>,
+    player: State<'_, Player>,
+    id: String,
+) -> Result<()> {
+    let (files, player) = (platform.file_manager.clone(), player.inner().clone());
+    blocking(move || files.reveal(&player.track_file(&id)?)).await
+}
+
 #[tauri::command]
 pub async fn search(
     library: State<'_, Library>,

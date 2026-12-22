@@ -591,6 +591,14 @@ fn entries_follow_a_replaced_file_and_stay_listed_when_it_is_gone() {
 }
 
 #[test]
+fn a_local_track_names_its_file_only_while_the_library_holds_it() {
+    let rig = rig();
+    assert_eq!(rig.player.track_file("a").unwrap(), FileRef("a.mp3".into()));
+    let error = rig.player.track_file("nope").unwrap_err();
+    assert_eq!(error.code, "TRACK_NO_FILE");
+}
+
+#[test]
 fn a_play_counts_after_half_the_track() {
     let rig = rig();
     rig.play("a b c", "a");
