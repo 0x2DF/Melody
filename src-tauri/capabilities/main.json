@@ -28,6 +28,8 @@
     "allow-library-folder",
     "allow-track-get",
     "allow-track-reveal",
+    "allow-spectrogram-get",
+    "allow-spectrogram-cancel",
     "allow-search",
     "allow-player-get",
     "allow-play",

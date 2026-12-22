@@ -29,6 +29,7 @@ export interface CoreEvents {
   'manifest:progress': ManifestProgress
   'search:remote_results': RemoteResults
   'explore:changed': null
+  'spectrogram:progress': { trackId: string; fraction: number }
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(

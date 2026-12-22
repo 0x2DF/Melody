@@ -24,7 +24,9 @@ use crate::model::{
     Availability, PlayScope, PlayerPosition, PlayerState, PlayerStatus, QueueItem, QueueMode,
     QueueState, Repeat, Track,
 };
-use crate::platform::{FileRef, LibraryFs, MediaCommand, MediaControls, NowPlaying, PlaybackState};
+use crate::platform::{
+    FileRef, LibraryFs, MediaCommand, MediaControls, MediaSource, NowPlaying, PlaybackState,
+};
 use crate::settings::Settings;
 use crate::time::now_ms;
 pub(crate) use queue::MediaRef;
@@ -370,6 +372,16 @@ impl Player {
             }
             Location::Source { .. } => Err(no_file()),
         }
+    }
+
+    /// The audio of the file [`Player::track_file`] names, and its extension.
+    pub fn track_audio(&self, track_id: &str) -> Result<(Box<dyn MediaSource>, Option<String>)> {
+        let file = self.track_file(track_id)?;
+        let extension = Path::new(&file.0)
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_lowercase());
+        let reader = self.inner.fs.open(&file).map_err(|_| no_file())?;
+        Ok((reader, extension))
     }
 
     // Driving the engine

@@ -79,6 +79,7 @@ graph TB
 | Core | Rust, `tokio` async runtime |
 | Audio decoding | `symphonia` (MP3, FLAC, AAC-LC/M4A, ALAC, Vorbis, WAV, AIFF); Opus through `symphonia-adapter-libopus` (bundled libopus, built with CMake); Monkey's Audio, WMA and Dolby Digital (Plus) through `karbon-audio`, whose WMA decoder (`karbon-audio-lgpl`) is LGPL-2.1-or-later |
 | Audio output | `cpal` (WASAPI; AAudio on Android), `rubato` for resampling |
+| Spectrum analysis | `realfft` |
 | Tags & artwork | `lofty` for tags and embedded pictures, `karbon-audio` for those it cannot read (WMA above all); `image` for thumbnails |
 | File system | `walkdir` (scan), `notify` (desktop watch) |
 | Local database | SQLite via `rusqlite` (bundled, FTS5 enabled), schema migrations embedded in the binary |
@@ -267,11 +268,11 @@ const NAV: NavItem[] = [
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
 | Settings | Sections per SRS Requirement 20, grouped into five tabs (an ARIA tablist with arrow, Home and End key navigation) of which only the chosen one is rendered: Appearance; Library and Data; Playback and Shortcuts; Sources and Offline cache; Account and Reset. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency, then a switch for the Quality column; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
-| Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play. Each entry has a menu with "Add to playlist" and "Open in File Explorer" |
+| Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play. Each entry has a menu with "Add to playlist", "Open in File Explorer" and "View spectrogram" |
 
 In a track table a row plays through its play button or a double-click. Every row and card has a menu with "Play next" and "Add to queue".
 
-The menus of track rows, playlist rows, queue entries and the player bar offer "Open in File Explorer" for a track that is a present local file or has a playable offline copy (`revealActions`). The UI sends `track_reveal` with the track's id and never a path: `Player::track_file` finds the local file through `LibraryFs`, or the cache's complete copy, and `FileManager` shows it.
+The menus of track rows, playlist rows, queue entries and the player bar offer "Open in File Explorer" and "View spectrogram" (§6.17) for a track that is a present local file or has a playable offline copy (`fileActions`). The UI sends `track_reveal` with the track's id and never a path: `Player::track_file` finds the local file through `LibraryFs`, or the cache's complete copy, and `FileManager` shows it.
 
 ### 4.5 Shared Components
 These carry over from v1, adapted for the new data model:
@@ -340,6 +341,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 |---|---|---|
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
 | Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `library_recent_albums`, `track_get(id)`, `track_reveal(id)` | — |
+| Spectrogram | `spectrogram_get(id, request)`, `spectrogram_cancel(request)` | `spectrogram:progress` |
 | History | `history_recent` | `history:changed` |
 | Search | `search(query, scopes)` (returns library and catalog results at once, with the sources being asked live) | `search:remote_results` (one source's tracks, or that it failed) |
 | Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |
@@ -745,6 +747,13 @@ Settings are stored as key/value JSON in the `settings` table. Each change is wr
 | `cache.location` | empty | The chosen folder; empty for the app's own. Set only through the system picker |
 | `cache.limitBytes` | 5 GiB | Size limit; 0 for none |
 | `cache.whileStreaming` | true | Keep tracks that stream in full |
+
+### 6.17 Spectrogram
+- **Source:** `Player::track_audio` opens the file `track_file` names (§6.5 decoders read it), so the UI sends a track id and never a path.
+- **Analysis** (`melody-audio::spectrogram`): the whole file at its own sample rate, without ReplayGain or the clipping that playback applies to a downmix. 2048-sample Hann windows, each starting 1024 after the last; the power of the left and right sides is averaged, so nothing out of phase cancels. Columns are averaged in pairs as they accumulate, leaving 1,200 to 2,400 for a file long enough, each of 1,025 frequencies.
+- **Levels:** one byte each, 0 to -120 dB, of the transform's power over the window length squared (Spek's scale: a full-scale sine reads -12 dB).
+- **IPC:** the answer is raw bytes: sample rate, channel count and duration as little-endian `u32`s, then the levels. One analysis runs at a time: starting one cancels the last, and `spectrogram_cancel` stops the request it names.
+- **UI:** `SpectrogramDialog` draws the levels on a canvas with a palette of 256 colours. Theme view runs from the panel colour through the accent to the text colour, so louder stands out on dark and light skins alike.
 
 ---
 

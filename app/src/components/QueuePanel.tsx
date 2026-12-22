@@ -29,7 +29,7 @@ import { Box } from './Box'
 import { Button } from './Button'
 import { cn } from './cn'
 import { IconButton } from './IconButton'
-import { revealActions } from './revealActions'
+import { fileActions } from './fileActions'
 import { sourceName } from './source'
 import { ViewState } from './ViewState'
 
@@ -110,7 +110,7 @@ function Entry({ item, played, current }: EntryRow) {
             disabled: !track.albumId,
             playlistScope: { kind: 'tracks', ids: [track.id] },
           },
-          ...revealActions(track),
+          ...fileActions(track),
         ]}
       />
       <IconButton

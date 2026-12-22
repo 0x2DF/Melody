@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "library_folder",
     "track_get",
     "track_reveal",
+    "spectrogram_get",
+    "spectrogram_cancel",
     "search",
     "player_get",
     "play",

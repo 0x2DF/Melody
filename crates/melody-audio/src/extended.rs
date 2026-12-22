@@ -13,6 +13,7 @@ use crate::decode::to_stereo;
 pub(crate) struct Extended {
     decoder: Box<dyn AudioDecoder>,
     pub rate: u32,
+    pub channels: u16,
     pub duration_ms: Option<u64>,
     frames: Option<u64>,
     samples: Vec<f32>,
@@ -40,8 +41,10 @@ impl Extended {
         if !(1_000..=768_000).contains(&rate) {
             return Err("The audio format is not supported.".into());
         }
+        let channels = decoder.spec().channels;
         let frames = decoder.total_frames();
         Ok(Self {
+            channels,
             decoder,
             rate,
             duration_ms: frames.map(|frames| frames.saturating_mul(1000) / u64::from(rate)),

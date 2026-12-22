@@ -3,6 +3,7 @@ mod artwork;
 mod bench;
 mod commands;
 mod platform;
+mod spectrogram;
 #[cfg(test)]
 mod watch_tests;
 mod window;
@@ -23,6 +24,7 @@ use melody_core::player::Player;
 use melody_core::playlists::Playlists;
 use melody_core::settings::Settings;
 use melody_core::sources::{ManifestGenerator, Sources};
+use spectrogram::Analyses;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tokio::sync::broadcast::error::RecvError;
@@ -108,6 +110,7 @@ pub fn run() {
             let player = start_player(&platform, db, events.clone(), settings.clone())?;
             player.set_cache(cache.clone());
             app.manage(player);
+            app.manage(Arc::new(Analyses::new(events.clone())));
             cache::spawn_services(sources.clone(), cache.clone());
             app.manage(sources);
             app.manage(cache);
@@ -134,6 +137,8 @@ pub fn run() {
             commands::library_folder,
             commands::track_get,
             commands::track_reveal,
+            commands::spectrogram_get,
+            commands::spectrogram_cancel,
             commands::search,
             commands::player_get,
             commands::play,

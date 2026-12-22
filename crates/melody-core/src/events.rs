@@ -44,6 +44,11 @@ pub enum CoreEvent {
     RemoteResults(Box<RemoteResults>),
     /// Something the Explore view shows has been completed, such as covers.
     ExploreChanged,
+    /// How much of a track's spectrogram has been analysed, from 0 to 1.
+    SpectrogramProgress {
+        track_id: String,
+        fraction: f32,
+    },
 }
 
 impl CoreEvent {
@@ -69,6 +74,7 @@ impl CoreEvent {
             CoreEvent::ManifestProgress(_) => "manifest:progress",
             CoreEvent::RemoteResults(_) => "search:remote_results",
             CoreEvent::ExploreChanged => "explore:changed",
+            CoreEvent::SpectrogramProgress { .. } => "spectrogram:progress",
         }
     }
 
@@ -93,6 +99,9 @@ impl CoreEvent {
             | CoreEvent::AuthError(error)
             | CoreEvent::CacheError(error) => json!(error),
             CoreEvent::AuthChanged(state) => json!(state),
+            CoreEvent::SpectrogramProgress { track_id, fraction } => {
+                json!({ "trackId": track_id, "fraction": fraction })
+            }
         }
     }
 }
