@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect } from 'react'
 import { TbArrowsDiagonal } from 'react-icons/tb'
 import { useSkin } from '../hooks/useSkin'
@@ -11,16 +12,20 @@ import { useQueueStore } from '../stores/queue'
 import { Artwork } from './Artwork'
 import { Box } from './Box'
 import { IconButton } from './IconButton'
+import { LikeButton } from './LikeButton'
 import { SeekBar, TransportControls, VolumeControl } from './PlayerControls'
 import { Toasts } from './Toasts'
 
-/** Keeps the player and the queue current. Everything else is the main window's. */
+/** Keeps the player, the queue and the playlists current. Everything else is the main window's. */
 function useMiniEvents() {
+  const client = useQueryClient()
   const loadQueue = useCallback(() => {
     run(queueGet().then((queue) => useQueueStore.setState({ queue })))
   }, [])
   useEffect(() => {
     const loadPlayer = () => run(playerGet().then(setPlayer))
+    // Favorites is one of them, and the heart shows what it holds.
+    const loadPlaylists = () => void client.invalidateQueries({ queryKey: ['playlists'] })
     const subscriptions = [
       onCoreEvent('player:state', setPlayer),
       onCoreEvent('player:position', ({ positionMs, durationMs }) =>
@@ -28,10 +33,12 @@ function useMiniEvents() {
       ),
       onCoreEvent('player:error', showError),
       onCoreEvent('queue:changed', loadQueue),
+      onCoreEvent('playlists:changed', loadPlaylists),
       // Tracks may have come or gone.
       onCoreEvent('library:changed', () => {
         loadPlayer()
         loadQueue()
+        loadPlaylists()
       }),
     ]
     loadPlayer()
@@ -39,7 +46,7 @@ function useMiniEvents() {
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten())
     }
-  }, [loadQueue])
+  }, [client, loadQueue])
 }
 
 /**
@@ -72,6 +79,7 @@ export function MiniPlayer() {
               {track?.artist ?? 'Play something in Melody'}
             </p>
           </div>
+          {track && <LikeButton track={track} />}
           <IconButton
             label="Back to Melody"
             icon={TbArrowsDiagonal}

@@ -107,6 +107,8 @@ fn a_fully_streamed_track_is_kept_and_then_read_from_the_device() {
     opened.reader.read_to_end(&mut all).unwrap();
     wait_until("never kept", || kept(&rig, &key).is_some());
     assert!(std::fs::read(kept(&rig, &key).unwrap()).unwrap() == audio(1));
+    let copy = rig.cache.copy_of(&key).unwrap().expect("no copy named");
+    assert!(std::fs::read(copy).unwrap() == audio(1));
     drop(opened);
 
     runtime().block_on(server.reset());

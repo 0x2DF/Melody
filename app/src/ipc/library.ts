@@ -46,6 +46,8 @@ export const historyRecent = () => transport().invoke<Track[]>('history_recent')
 export const libraryFolder = (folderId: string, path: string) =>
   transport().invoke<FolderListing>('library_folder', { folderId, path })
 export const trackGet = (id: string) => transport().invoke<Track>('track_get', { id })
+/** Shows the file that holds a track in the system's file manager. */
+export const trackReveal = (id: string) => transport().invoke('track_reveal', { id })
 
 export const search = (query: string, scopes: SearchScope[] = ['library']) =>
   transport().invoke<SearchResults>('search', { query, scopes })

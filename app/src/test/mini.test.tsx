@@ -91,6 +91,17 @@ describe('mini player', () => {
     expect(await screen.findByText('Track 3')).toBeInTheDocument()
   })
 
+  it('marks what is playing as a favorite, and shows it', async () => {
+    const core = renderAt('/mini', { ...playing, tracks: entries.map((entry) => entry.track) })
+    const heart = await screen.findByRole('button', { name: 'Favorite' })
+    expect(heart).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(heart)
+
+    await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'true'))
+    expect(commands(core)).toContain('favorite_toggle')
+  })
+
   it('goes back to the main window', async () => {
     const core = renderAt('/mini')
     await userEvent.click(await screen.findByRole('button', { name: 'Back to Melody' }))

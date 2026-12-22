@@ -22,12 +22,14 @@ import { queueClear, queueGet, queuePlayEntry, queueRemove, type QueueItem } fro
 import { run } from '../run'
 import { moveEntry, useQueueStore } from '../stores/queue'
 import { useUiStore } from '../stores/ui'
+import { ActionMenu } from './ActionMenu'
 import { Artwork } from './Artwork'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
 import { Box } from './Box'
 import { Button } from './Button'
 import { cn } from './cn'
 import { IconButton } from './IconButton'
+import { revealActions } from './revealActions'
 import { sourceName } from './source'
 import { ViewState } from './ViewState'
 
@@ -100,6 +102,17 @@ function Entry({ item, played, current }: EntryRow) {
       >
         <IoDesktopOutline size={14} aria-hidden />
       </span>
+      <ActionMenu
+        label={`Options for ${track.title}`}
+        actions={[
+          {
+            label: 'Add to playlist',
+            disabled: !track.albumId,
+            playlistScope: { kind: 'tracks', ids: [track.id] },
+          },
+          ...revealActions(track),
+        ]}
+      />
       <IconButton
         label={`Remove ${track.title}`}
         icon={IoClose}

@@ -21,10 +21,10 @@ use crate::engine::{EngineEvent, PlaybackEngine, Source};
 use crate::error::{AppError, Result};
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
-    PlayScope, PlayerPosition, PlayerState, PlayerStatus, QueueItem, QueueMode, QueueState, Repeat,
-    Track,
+    Availability, PlayScope, PlayerPosition, PlayerState, PlayerStatus, QueueItem, QueueMode,
+    QueueState, Repeat, Track,
 };
-use crate::platform::{LibraryFs, MediaCommand, MediaControls, NowPlaying, PlaybackState};
+use crate::platform::{FileRef, LibraryFs, MediaCommand, MediaControls, NowPlaying, PlaybackState};
 use crate::settings::Settings;
 use crate::time::now_ms;
 pub(crate) use queue::MediaRef;
@@ -120,6 +120,10 @@ fn skipped(code: &str, track: &Track, reason: &str) -> AppError {
 
 fn unavailable() -> AppError {
     AppError::new("PLAY_UNAVAILABLE", "That track is unavailable.")
+}
+
+fn no_file() -> AppError {
+    AppError::new("TRACK_NO_FILE", "That track has no file on this device.")
 }
 
 /// The linear factor a ReplayGain tag asks for, limited so peaks do not clip.
@@ -339,6 +343,33 @@ impl Player {
         self.save_queue(state);
         self.announce(state);
         self.inner.events.emit(CoreEvent::QueueChanged);
+    }
+
+    // Files
+
+    /// The file that holds a track on this device: a local file, or the
+    /// offline copy of a source's track.
+    pub fn track_file(&self, track_id: &str) -> Result<FileRef> {
+        let found = self
+            .inner
+            .db
+            .read(|connection| resolve::by_ids(connection, [track_id]))?
+            .remove(track_id)
+            .ok_or_else(no_file)?;
+        match &found.location {
+            Location::File { folder, rel_path } => {
+                let file = self.inner.fs.file(folder, rel_path);
+                self.inner.fs.stat(&file).map_err(|_| no_file())?;
+                Ok(file)
+            }
+            // Only a copy the listener may play is shown.
+            Location::Source { .. } if found.track.availability == Availability::Cached => {
+                let cache = self.inner.cache.get().ok_or_else(no_file)?;
+                let path = cache.copy_of(track_id)?.ok_or_else(no_file)?;
+                Ok(FileRef(path.to_string_lossy().into_owned()))
+            }
+            Location::Source { .. } => Err(no_file()),
+        }
     }
 
     // Driving the engine

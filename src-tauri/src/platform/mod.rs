@@ -2,6 +2,7 @@
 
 mod app_icon;
 mod file_dialogs;
+mod file_manager;
 mod folder_picker;
 mod folders;
 mod library_fs;
@@ -21,6 +22,7 @@ pub fn desktop(app: AppHandle) -> Platform {
         library_fs: Arc::new(DesktopFs),
         folder_picker: Arc::new(folder_picker::DialogFolderPicker::new(app.clone())),
         file_dialogs: Arc::new(file_dialogs::DialogFiles::new(app.clone())),
+        file_manager: Arc::new(file_manager::SystemFileManager),
         secrets: Arc::new(secrets::KeyringStore),
         app_icon: Arc::new(app_icon::WindowIcon::new(app.clone())),
         media_controls: Arc::new(playback::SystemMediaControls::new(&app)),

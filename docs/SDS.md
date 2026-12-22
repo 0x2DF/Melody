@@ -137,6 +137,7 @@ trait LibraryFs: Send + Sync {
 
 trait FolderPicker { async fn pick_folder(&self) -> Result<Option<FolderRef>>; }
 trait FileDialogs { async fn open_file(&self, filter: FileFilter, max_bytes: u64) -> Result<Option<PickedFile>>; async fn save_file(&self, name: &str, filter: FileFilter, bytes: &[u8]) -> Result<Option<String>>; } // the platform shows the dialog and reads or writes the file, so the UI never supplies a path
+trait FileManager { fn reveal(&self, file: &FileRef) -> Result<()>; } // opens the folder holding a file, with the file selected
 trait SecretStore { fn get(&self, key: &str) -> Result<Option<String>>; fn set(&self, key: &str, v: &str) -> Result<()>; fn delete(&self, key: &str) -> Result<()>; }
 trait MediaControls { fn set_metadata(&self, m: &NowPlaying); fn set_state(&self, s: PlaybackState); fn on_command(&self, f: Box<dyn Fn(MediaCommand) + Send>); }
 trait PlaybackHost { fn start(&self, engine: Arc<dyn PlaybackEngine>); fn stop(&self); } // keeps the process playing
@@ -147,6 +148,7 @@ trait PlaybackHost { fn start(&self, engine: Arc<dyn PlaybackEngine>); fn stop(&
 | `FolderRef` / `FileRef` | Absolute paths | Storage Access Framework tree/document URIs |
 | `LibraryFs` | `std::fs` + `walkdir`; `notify` watcher | Kotlin plugin over `DocumentsContract`; no watcher, rescan on start and on demand |
 | `FolderPicker` | Tauri dialog plugin | `ACTION_OPEN_DOCUMENT_TREE` with persisted URI permission |
+| `FileManager` | File Explorer, through the Tauri opener plugin | None |
 | `SecretStore` | `keyring` | Android Keystore-backed encrypted preferences |
 | `MediaControls` | `souvlaki` | `MediaSession` via Kotlin plugin |
 | `PlaybackHost` | The app process | Foreground service (media playback type) that keeps the Rust engine alive with the UI closed |
@@ -265,9 +267,11 @@ const NAV: NavItem[] = [
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
 | Settings | Sections per SRS Requirement 20, grouped into five tabs (an ARIA tablist with arrow, Home and End key navigation) of which only the chosen one is rendered: Appearance; Library and Data; Playback and Shortcuts; Sources and Offline cache; Account and Reset. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
-| Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play |
+| Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play. Each entry has a menu with "Add to playlist" and "Open in File Explorer" |
 
 In a track table a row plays through its play button or a double-click. Every row and card has a menu with "Play next" and "Add to queue".
+
+The menus of track rows, playlist rows, queue entries and the player bar offer "Open in File Explorer" for a track that is a present local file or has a playable offline copy (`revealActions`). The UI sends `track_reveal` with the track's id and never a path: `Player::track_file` finds the local file through `LibraryFs`, or the cache's complete copy, and `FileManager` shows it.
 
 ### 4.5 Shared Components
 These carry over from v1, adapted for the new data model:
@@ -322,7 +326,7 @@ Active while the Melody window has focus and the user is not typing, in a menu o
 ### 4.8 Mini Player
 The mini player is a second Tauri window, `mini`, which the app crate's `window` module creates on `mini_player_open`: 400 × 220 logical pixels, frameless, transparent, always on top, not resizable or maximizable. It loads the same UI at the `/mini` route, which `routes.tsx` keeps outside `Layout`, so it has no sidebar, title bar or modals. The `main` capability lists both windows, so the mini player may call the same commands and listen to the same events.
 
-`MiniPlayer` renders the page: art, title and artist, `SeekBar`, `TransportControls`, `VolumeControl` and the next entry of the queue, all from the player and queue stores that `player:state`, `player:position` and `queue:changed` keep current. It subscribes to those events itself and to nothing else, so sign-in prompts and scan notices stay with the main window. The core owns all state, so a change made in either window reaches both through the events. `useSkin` gives the page the skin and transparency; the background is dragged through `data-tauri-drag-region` on the panel and its text. Its one window button, Back to Melody, calls `mini_player_close`.
+`MiniPlayer` renders the page: art, title and artist, `LikeButton`, `SeekBar`, `TransportControls`, `VolumeControl` and the next entry of the queue, all from the player and queue stores that `player:state`, `player:position` and `queue:changed` keep current. It subscribes to those events itself, and to `playlists:changed` and `library:changed` so the Favorite button stays current, and to nothing else, so sign-in prompts and scan notices stay with the main window. The core owns all state, so a change made in either window reaches both through the events. `useSkin` gives the page the skin and transparency; the background is dragged through `data-tauri-drag-region` on the panel and its text. Its one window button, Back to Melody, calls `mini_player_close`.
 
 `window::open_mini` brings an existing mini player to the front, or builds one, places it, applies the material of the current transparency and minimizes the main window. `window::on_event` keeps the two together: when the mini player is about to close it writes its outer position to the `ui.miniPlayerPosition` setting (`x,y` in screen pixels, empty until set); once it is gone the main window is unminimized, shown and focused; when the main window is destroyed the mini player is destroyed with it. Opening reads the setting back and uses it only when the point is on one of the screens, and otherwise centres the window. `window::apply` sets the Mica or Acrylic material on both windows.
 
@@ -335,7 +339,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Area | Commands | Events |
 |---|---|---|
 | Folders & scan | `folders_list`, `folders_add`, `folders_remove`, `scan_start`, `scan_report` | `scan:progress`, `scan:finished`, `library:changed` |
-| Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `library_recent_albums`, `track_get(id)` | — |
+| Library | `library_tracks(query)`, `library_albums(query)`, `library_artists`, `library_folder(folderId, path)`, `library_recent_albums`, `track_get(id)`, `track_reveal(id)` | — |
 | History | `history_recent` | `history:changed` |
 | Search | `search(query, scopes)` (returns library and catalog results at once, with the sources being asked live) | `search:remote_results` (one source's tracks, or that it failed) |
 | Playback | `player_get`, `play`, `pause`, `toggle`, `next`, `previous`, `seek(ms)`, `set_volume`, `set_muted`, `set_repeat`, `set_shuffle` | `player:state`, `player:position` (4 Hz), `player:track_changed`, `player:error` |

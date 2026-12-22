@@ -10,6 +10,7 @@ import { Artwork } from './Artwork'
 import { Box } from './Box'
 import { IconButton } from './IconButton'
 import { LikeButton } from './LikeButton'
+import { revealActions } from './revealActions'
 import { SeekBar, TransportControls, VolumeControl } from './PlayerControls'
 
 export function PlayerBar({ player, current }: { player: PlayerState; current: QueueItem }) {
@@ -64,6 +65,7 @@ export function PlayerBar({ player, current }: { player: PlayerState; current: Q
               disabled: !track.albumId,
               playlistScope: { kind: 'tracks', ids: [track.id] },
             },
+            ...revealActions(track),
             { label: 'Remove from queue', onSelect: () => run(queueRemove(entryId)) },
             {
               label: 'Go to album',

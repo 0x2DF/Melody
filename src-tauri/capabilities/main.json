@@ -27,6 +27,7 @@
     "allow-history-recent",
     "allow-library-folder",
     "allow-track-get",
+    "allow-track-reveal",
     "allow-search",
     "allow-player-get",
     "allow-play",
