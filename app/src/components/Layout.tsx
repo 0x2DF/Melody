@@ -66,9 +66,11 @@ export function Layout() {
               <main className="relative min-w-0 flex-1">
                 {/* While the details cover it: out of reach of the keyboard, and not drawn, as
                     their panel may be see-through. */}
+                {/* Relative, so what a page positions absolutely (hidden inputs and text) scrolls
+                    with it instead of stretching the window. */}
                 <Box
                   ref={setScroll}
-                  className={cn('h-full overflow-y-auto', covered && 'invisible')}
+                  className={cn('relative h-full overflow-y-auto', covered && 'invisible')}
                   inert={covered}
                 >
                   <ScrollContext value={scroll}>
