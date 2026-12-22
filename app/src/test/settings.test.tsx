@@ -259,6 +259,16 @@ describe('the detailed track view', () => {
     expect(calls(core, 'previous')).toHaveLength(2)
   })
 
+  it('does not draw the view it covers, which its see-through panel would show', async () => {
+    const { view } = await open()
+    const covered = screen.getByRole('heading', { level: 1, name: 'Settings', hidden: true })
+    expect(covered.closest('.invisible')).not.toBeNull()
+
+    await userEvent.click(within(view).getByRole('button', { name: 'Back' }))
+
+    expect(covered.closest('.invisible')).toBeNull()
+  })
+
   it('keeps the keyboard out of the view it covers, and returns to where it was', async () => {
     const { view } = await open()
     const covered = screen.getByRole('heading', { level: 1, name: 'Settings', hidden: true })
