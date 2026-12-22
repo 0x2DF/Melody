@@ -312,7 +312,7 @@ New components:
 - User actions call typed IPC commands.
 - Lists and details (library pages, search, playlists, Home) load through TanStack Query, invalidated by core change events.
 - For actions where a second press is a slip (play/pause, shuffle, mute, Favorite, add to playlist), a burst of presses runs the action once. Next, previous, seek, volume and repeat mode act on every press.
-- While the Detailed Track View is open the view it covers is inert, and closing it returns focus to where it was.
+- While the Detailed Track View is open the view it covers is inert and hidden, so a see-through window shows only the desktop behind it, and closing it returns focus to where it was.
 
 ### 4.7 Keyboard Shortcuts
 Active while the Melody window has focus and the user is not typing, in a menu or in a dialog.
