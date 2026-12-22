@@ -140,12 +140,18 @@ function Analysis({ track }: { track: Track }) {
   useEffect(() => {
     finished.current = done
   }, [done])
-  useEffect(
-    () => () => {
-      if (!finished.current) void spectrogramCancel(request)
-    },
-    [request],
-  )
+  const open = useRef(false)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+      // A development build runs effects twice: it is closed only if the
+      // second run has not come by the time this one's caller is done.
+      queueMicrotask(() => {
+        if (!open.current && !finished.current) void spectrogramCancel(request)
+      })
+    }
+  }, [request])
 
   const details = data && [
     formatQuality(track),

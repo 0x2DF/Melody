@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { palette, parseHex, pixels, themeStops } from '../components/spectrogramColors'
@@ -15,10 +16,13 @@ function renderSongs(change: (transport: Transport) => Transport = (transport) =
   const core = createMockTransport({ folders: [mockFolder('Music')], tracks: [mockTrack('1')] })
   setTransport(change(core.transport))
   const router = createMemoryRouter(routes, { initialEntries: ['/library/songs'] })
+  // Strict, as `main.tsx` is: a development build runs every effect twice.
   render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+    <StrictMode>
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
   )
   return core
 }
@@ -49,6 +53,20 @@ describe('the spectrogram', () => {
     expect(screen.getByRole('radio', { name: 'Theme' })).toBeChecked()
     expect(core.calls.filter((call) => call.command === 'spectrogram_get')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(core.calls.map((call) => call.command)).not.toContain('spectrogram_cancel')
+  })
+
+  it('is not cancelled while its dialog stays open', async () => {
+    const core = renderSongs((transport) => ({
+      ...transport,
+      invoke: <T,>(command: string, args?: Record<string, unknown>) => {
+        const answer = transport.invoke<T>(command, args)
+        return command === 'spectrogram_get' ? new Promise<T>(() => {}) : answer
+      },
+    }))
+    await open()
+    expect(await screen.findByRole('progressbar', { name: 'Analysing' })).toBeInTheDocument()
+
     expect(core.calls.map((call) => call.command)).not.toContain('spectrogram_cancel')
   })
 
