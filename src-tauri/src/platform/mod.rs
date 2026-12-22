@@ -1,6 +1,7 @@
 //! Desktop implementations of the core's platform traits.
 
 mod app_icon;
+mod blur;
 mod file_dialogs;
 mod file_manager;
 mod folder_picker;
@@ -9,6 +10,7 @@ mod library_fs;
 mod playback;
 mod secrets;
 
+pub use blur::set_blur;
 pub use folders::{fatal, install_dir, protected_dirs};
 pub use library_fs::DesktopFs;
 

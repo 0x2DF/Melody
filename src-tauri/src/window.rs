@@ -6,23 +6,13 @@
 use melody_core::events::{CoreEvent, EventBus};
 use melody_core::settings::{MINI_PLAYER_POSITION, Settings, TITLE_BAR, TRANSPARENCY};
 use serde_json::{Map, Value, json};
-use tauri::utils::config::WindowEffectsConfig;
-use tauri::window::{Effect, EffectsBuilder};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
     WindowEvent,
 };
 use tokio::sync::broadcast::error::RecvError;
 
-/// The material behind the window for a transparency level, if it has one.
-fn effects(level: &str) -> Option<WindowEffectsConfig> {
-    let effect = match level {
-        "mica" => Effect::Mica,
-        "acrylic" => Effect::Acrylic,
-        _ => return None,
-    };
-    Some(EffectsBuilder::new().effect(effect).build())
-}
+use crate::platform::set_blur;
 
 /// The label of the main window, as in `tauri.conf.json`.
 const MAIN: &str = "main";
@@ -41,13 +31,13 @@ fn apply(app: &AppHandle, values: &Map<String, Value>) {
             tracing::warn!(%error, "could not change the title bar");
         }
     }
-    // The mini player draws its own strip, so only the material is shared.
+    // The mini player draws its own strip, so only the blur is shared.
     for label in [MAIN, MINI] {
         let Some(window) = app.get_webview_window(label) else {
             continue;
         };
-        if let Err(error) = window.set_effects(effects(text(TRANSPARENCY))) {
-            tracing::warn!(%error, label, "could not change the window material");
+        if let Err(error) = set_blur(&window, text(TRANSPARENCY) == "blurred") {
+            tracing::warn!(%error, label, "could not change the window blur");
         }
     }
 }
@@ -212,14 +202,5 @@ mod tests {
         assert!(!on_screen((1920, 10), &screens));
         assert!(!on_screen((10, 1080), &screens));
         assert!(!on_screen((10, 10), &[]));
-    }
-
-    #[test]
-    fn only_the_system_materials_have_effects() {
-        assert!(effects("mica").is_some());
-        assert!(effects("acrylic").is_some());
-        for level in ["off", "glass", "clear", ""] {
-            assert!(effects(level).is_none());
-        }
     }
 }

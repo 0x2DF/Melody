@@ -87,10 +87,13 @@ pub const TRANSPARENCY: &str = "ui.transparency";
 /// The setting holding where the mini player window was left.
 pub const MINI_PLAYER_POSITION: &str = "ui.miniPlayerPosition";
 
-/// How much of the desktop shows through, the first being the default. `mica` and
-/// `acrylic` are the operating system's materials; `glass` and `clear` only make
-/// the window's own colours see-through.
-pub const TRANSPARENCIES: [&str; 5] = ["off", "mica", "acrylic", "glass", "clear"];
+/// How much of the desktop shows through, the first being the default and each
+/// showing more than the one before. All but `off` make the window's own colours
+/// see-through; `blurred` also blurs what is behind them.
+pub const TRANSPARENCIES: [&str; 4] = ["off", "blurred", "glass", "clear"];
+
+/// Levels that were once offered, both now kept as `blurred`.
+const BLURRED_BEFORE: [&str; 2] = ["mica", "acrylic"];
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -150,11 +153,14 @@ impl Settings {
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })?;
         for (key, text) in rows {
-            let (Some(default), Ok(value)) =
+            let (Some(default), Ok(mut value)) =
                 (defaults.get(&key), serde_json::from_str::<Value>(&text))
             else {
                 continue;
             };
+            if key == TRANSPARENCY && value.as_str().is_some_and(|v| BLURRED_BEFORE.contains(&v)) {
+                value = json!("blurred");
+            }
             if is_valid(&key, default, &value) {
                 settings.insert(key, value);
             }
@@ -274,6 +280,21 @@ mod tests {
         for key in [TITLE_BAR, TRANSPARENCY] {
             let error = settings.set(key, json!("plaid")).unwrap_err();
             assert_eq!(error.code, "SETTINGS_INVALID_VALUE");
+        }
+    }
+
+    #[test]
+    fn keeps_a_former_material_as_blurred() {
+        let (settings, _, db, _dir) = settings();
+        for level in BLURRED_BEFORE {
+            db.write(move |connection| {
+                Ok(connection.execute(
+                    "INSERT OR REPLACE INTO settings VALUES (?1, ?2, 0)",
+                    params![TRANSPARENCY, json!(level).to_string()],
+                )?)
+            })
+            .unwrap();
+            assert_eq!(settings.get_all().unwrap()[TRANSPARENCY], json!("blurred"));
         }
     }
 

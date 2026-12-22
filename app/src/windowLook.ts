@@ -1,7 +1,7 @@
 /**
  * The window's title bar and transparency the user can choose between (SDS §4.1).
- * The looks are in `styles/theme.css`; the core keeps the same ids, and draws the
- * operating system's materials behind `mica` and `acrylic`.
+ * The looks are in `styles/theme.css`; the core keeps the same ids, and blurs what
+ * is behind the window for `blurred`.
  */
 export const TITLE_BARS = [
   { id: 'slim', name: 'Slim', hint: 'A thin strip that stays out of the way.' },
@@ -12,9 +12,8 @@ export const TITLE_BARS = [
 
 export const TRANSPARENCIES = [
   { id: 'off', name: 'Off', hint: 'A solid window.' },
-  { id: 'mica', name: 'Mica', hint: 'Tinted by your desktop wallpaper.' },
-  { id: 'acrylic', name: 'Acrylic', hint: 'Frosted glass over what is behind.' },
-  { id: 'glass', name: 'Glass', hint: 'See-through, with the windows behind shown softly.' },
+  { id: 'blurred', name: 'Blurred', hint: 'See-through, with the windows behind blurred.' },
+  { id: 'glass', name: 'Glass', hint: 'See-through, with the windows behind left sharp.' },
   { id: 'clear', name: 'Clear', hint: 'Mostly see-through; only text and controls stay solid.' },
 ] as const
 
