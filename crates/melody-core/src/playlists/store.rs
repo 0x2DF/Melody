@@ -133,6 +133,8 @@ pub(crate) fn remembered(media: &MediaRef, snapshot: &Snapshot) -> Track {
         track_key: track_key.clone(),
         artwork_id: None,
         availability: Availability::Unavailable,
+        codec: None,
+        bitrate_kbps: None,
     }
 }
 

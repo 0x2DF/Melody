@@ -65,6 +65,9 @@ pub struct Tags {
     pub duration_ms: Option<u64>,
     pub mbid: Option<String>,
     pub replaygain_json: Option<String>,
+    /// The audio's codec, as shown to the user.
+    pub codec: Option<&'static str>,
+    pub bitrate_kbps: Option<u32>,
     pub picture: Option<Vec<u8>>,
 }
 
@@ -115,6 +118,15 @@ fn is_mbid(text: &str) -> bool {
         })
 }
 
+fn mp4_codec(codec: &Mp4Codec) -> &'static str {
+    match codec {
+        Mp4Codec::ALAC => "ALAC",
+        Mp4Codec::MP3 => "MP3",
+        Mp4Codec::FLAC => "FLAC",
+        _ => "AAC",
+    }
+}
+
 fn check_mp4(codec: Option<Mp4Codec>, object_type: Option<AudioObjectType>) -> Result<(), Skip> {
     match (codec, object_type) {
         (
@@ -126,7 +138,12 @@ fn check_mp4(codec: Option<Mp4Codec>, object_type: Option<AudioObjectType>) -> R
     }
 }
 
-fn parse(source: &mut dyn MediaSource, extension: &str, kind: Kind) -> Result<TaggedFile, Skip> {
+/// The parsed file and its codec.
+fn parse(
+    source: &mut dyn MediaSource,
+    extension: &str,
+    kind: Kind,
+) -> Result<(TaggedFile, &'static str), Skip> {
     let mut probe = Probe::new(BufReader::new(source));
     if let Some(file_type) = FileType::from_ext(extension) {
         probe = probe.set_file_type(file_type);
@@ -140,13 +157,18 @@ fn parse(source: &mut dyn MediaSource, extension: &str, kind: Kind) -> Result<Ta
             let file =
                 Mp4File::read_from(&mut reader, ParseOptions::new()).map_err(|_| Skip::Corrupt)?;
             // `lofty` does not name the Dolby codecs.
-            if kind != Kind::Dolby {
-                check_mp4(
-                    file.properties().codec(),
-                    file.properties().audio_object_type(),
-                )?;
-            }
-            Ok(file.into())
+            let codec = match kind {
+                Kind::Dolby { plus: true } => "E-AC-3",
+                Kind::Dolby { plus: false } => "AC-3",
+                _ => {
+                    check_mp4(
+                        file.properties().codec(),
+                        file.properties().audio_object_type(),
+                    )?;
+                    file.properties().codec().as_ref().map_or("AAC", mp4_codec)
+                }
+            };
+            Ok((file.into(), codec))
         }
         Some(
             file_type @ (FileType::Mpeg
@@ -157,7 +179,21 @@ fn parse(source: &mut dyn MediaSource, extension: &str, kind: Kind) -> Result<Ta
             | FileType::Wav
             | FileType::Aiff
             | FileType::Ape),
-        ) => read_leniently(probe.into_inner(), file_type),
+        ) => {
+            let codec = match file_type {
+                FileType::Flac => "FLAC",
+                FileType::Aac => "AAC",
+                FileType::Vorbis => "Vorbis",
+                FileType::Opus => "Opus",
+                // MP3 frames inside a WAVE header.
+                FileType::Wav if matches!(kind, Kind::WavedMpeg { .. }) => "MP3",
+                FileType::Wav => "WAV",
+                FileType::Aiff => "AIFF",
+                FileType::Ape => "APE",
+                _ => "MP3",
+            };
+            Ok((read_leniently(probe.into_inner(), file_type)?, codec))
+        }
         Some(_) => Err(Skip::Unsupported),
         None => Err(Skip::Corrupt),
     }
@@ -197,7 +233,12 @@ pub fn read(
             return read_tagged_mp4(source, start, file_stem, parent_name);
         }
         match parse(source.as_mut(), extension, kind) {
-            Ok(file) => Ok(extract(&file, file_stem, parent_name)),
+            Ok((file, codec)) => {
+                let mut tags = extract(&file, file_stem, parent_name);
+                tags.codec = Some(codec);
+                tags.bitrate_kbps = bitrate_of(&file);
+                Ok(tags)
+            }
             // Some `.mp3` files that play are MP4 behind an ID3 tag, or hold
             // junk ahead of the audio. `lofty` refuses those.
             Err(Skip::Corrupt) if extension == "mp3" => {
@@ -212,6 +253,10 @@ pub fn read(
     .unwrap_or(Err(Skip::Corrupt))
 }
 
+fn bitrate_of(file: &TaggedFile) -> Option<u32> {
+    file.properties().audio_bitrate().filter(|kbps| *kbps > 0)
+}
+
 /// For what `lofty` does not read, Windows Media Audio above all. A file with
 /// no decodable audio is refused.
 fn read_with_karbon(
@@ -221,9 +266,16 @@ fn read_with_karbon(
 ) -> Result<Tags, Skip> {
     let tags = read_tags_from(&mut source).map_err(|_| Skip::Corrupt)?;
     let picture = picture_of(&mut source, &tags);
+    let size = source
+        .seek(SeekFrom::End(0))
+        .map_err(|_| Skip::Unreadable)?;
     source
         .seek(SeekFrom::Start(0))
         .map_err(|_| Skip::Unreadable)?;
+    let codec = match formats::sniff(source.as_mut()) {
+        Kind::Asf => "WMA",
+        _ => "MP3",
+    };
     let decoder = open_audio_decoder_from(Box::new(source), DecoderOptions::default())
         .map_err(|_| Skip::Unsupported)?;
     let duration_ms = decoder.estimated_total_frames().and_then(|frames| {
@@ -231,13 +283,17 @@ fn read_with_karbon(
             .saturating_mul(1000)
             .checked_div(u64::from(decoder.spec().sample_rate))
     });
-    Ok(from_karbon(
-        &tags,
-        picture,
-        duration_ms,
-        file_stem,
-        parent_name,
-    ))
+    // Nothing here reports a bitrate, so it is what the file averages without
+    // its picture. Bits per millisecond are kilobits per second.
+    let audio = size.saturating_sub(picture.as_ref().map_or(0, |bytes| bytes.len() as u64));
+    let bitrate = duration_ms
+        .and_then(|ms| audio.saturating_mul(8).checked_div(ms))
+        .and_then(|kbps| u32::try_from(kbps).ok())
+        .filter(|kbps| *kbps > 0);
+    let mut tags = from_karbon(&tags, picture, duration_ms, file_stem, parent_name);
+    tags.codec = Some(codec);
+    tags.bitrate_kbps = bitrate;
+    Ok(tags)
 }
 
 /// MP4 behind ID3v2 tags: `lofty` checks and measures the MP4 itself, and the
@@ -253,20 +309,17 @@ fn read_tagged_mp4(
         .map_err(|_| Skip::Unreadable)?;
     let mut mp4 =
         Window::new(&mut source, start, end.saturating_sub(start)).map_err(|_| Skip::Unreadable)?;
-    let file = parse(&mut mp4, "m4a", Kind::Other)?;
+    let (file, codec) = parse(&mut mp4, "m4a", Kind::Other)?;
     let duration_ms = file.properties().duration().as_millis() as u64;
     source
         .seek(SeekFrom::Start(0))
         .map_err(|_| Skip::Unreadable)?;
     let tags = read_tags_from(&mut source).map_err(|_| Skip::Corrupt)?;
     let picture = picture_of(&mut source, &tags);
-    Ok(from_karbon(
-        &tags,
-        picture,
-        Some(duration_ms),
-        file_stem,
-        parent_name,
-    ))
+    let mut tags = from_karbon(&tags, picture, Some(duration_ms), file_stem, parent_name);
+    tags.codec = Some(codec);
+    tags.bitrate_kbps = bitrate_of(&file);
+    Ok(tags)
 }
 
 fn from_karbon(
@@ -322,6 +375,8 @@ fn from_karbon(
             .filter(|id| is_mbid(id))
             .map(|id| id.to_lowercase()),
         replaygain_json: (!replaygain.is_empty()).then(|| Value::Object(replaygain).to_string()),
+        codec: None,
+        bitrate_kbps: None,
         picture,
     }
 }
@@ -397,6 +452,8 @@ fn extract(file: &TaggedFile, file_stem: &str, parent_name: Option<&str>) -> Tag
             .filter(|id| is_mbid(id))
             .map(|id| id.to_lowercase()),
         replaygain_json: (!replaygain.is_empty()).then(|| Value::Object(replaygain).to_string()),
+        codec: None,
+        bitrate_kbps: None,
         picture,
     }
 }
@@ -435,6 +492,31 @@ mod tests {
                 (950..=1_100).contains(&duration),
                 "{index} {extension}: {duration}"
             );
+        }
+    }
+
+    #[test]
+    fn names_the_codec_and_bitrate() {
+        let fixtures: [(&str, &[u8], &str); 14] = [
+            ("aac", fixture!("tone.aac"), "AAC"),
+            ("aiff", fixture!("tone.aiff"), "AIFF"),
+            ("ape", fixture!("tone.ape"), "APE"),
+            ("flac", fixture!("tone.flac"), "FLAC"),
+            ("mp3", fixture!("tone.mp3"), "MP3"),
+            ("ogg", fixture!("tone.ogg"), "Vorbis"),
+            ("opus", fixture!("tone.opus"), "Opus"),
+            ("wav", fixture!("tone.wav"), "WAV"),
+            ("wma", fixture!("tone.wma"), "WMA"),
+            ("m4a", fixture!("aac.m4a"), "AAC"),
+            ("m4a", fixture!("alac.m4a"), "ALAC"),
+            ("m4a", fixture!("eac3.m4a"), "E-AC-3"),
+            ("mp3", fixture!("waved.mp3"), "MP3"),
+            ("mp3", fixture!("mp4-behind-id3.mp3"), "AAC"),
+        ];
+        for (extension, bytes, codec) in fixtures {
+            let tags = read_fixture(extension, bytes);
+            assert_eq!(tags.codec, Some(codec), "{codec}");
+            assert!(tags.bitrate_kbps.is_some(), "{codec}");
         }
     }
 

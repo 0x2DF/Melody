@@ -340,6 +340,8 @@ mod tests {
                 track_key: name.into(),
                 artwork_id: None,
                 availability: Availability::Available,
+                codec: None,
+                bitrate_kbps: None,
             },
             0,
         );

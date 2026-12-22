@@ -10,4 +10,9 @@ sourceId?: string, itemId?: string, title: string, artist: string, album?: strin
 /**
  * The album artist's entry in the Artists view.
  */
-artistId: string, trackNo?: number, discNo?: number, year?: number, genres: Array<string>, durationMs?: number, mbid?: string, trackKey: string, artworkId?: string, availability: Availability, };
+artistId: string, trackNo?: number, discNo?: number, year?: number, genres: Array<string>, durationMs?: number, mbid?: string, trackKey: string, artworkId?: string, availability: Availability, 
+/**
+ * The audio's codec, or for a source track whose codec is not known, its
+ * container.
+ */
+codec?: string, bitrateKbps?: number, };

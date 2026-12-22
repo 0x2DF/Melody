@@ -141,6 +141,7 @@ The same views adapt to a phone layout:
 5. WHEN browsing any library view THEN a shuffle action SHALL shuffle all tracks in that scope, including subfolders in the Folders view.
 6. Scanning SHALL run in the background with visible progress, and the library SHALL be usable during a scan.
 7. Audio files SHALL never be copied, moved, modified or uploaded by the scan.
+8. Track lists SHALL have a Quality column giving each track's codec, with its bitrate for lossy audio (e.g. `FLAC`, `MP3 320`), shown where the window has room. A source track shows what its source reports, which MAY be the container alone or nothing.
 
 **Edge Cases:**
 - IF a file is corrupt or unsupported THEN the system SHALL skip it and list it in a scan report.
@@ -499,7 +500,7 @@ The same views adapt to a phone layout:
 
 **Acceptance Criteria:**
 1. Settings SHALL be grouped into tabs, one category shown at a time: Appearance; Library (Library, Data); Playback (Playback, Shortcuts); Sources (Sources, Offline cache); Account (Account, Reset). Settings SHALL include:
-   - **Appearance:** the skin, the title bar and the window's transparency, each applied as soon as it is chosen.
+   - **Appearance:** the skin, the title bar and the window's transparency, each applied as soon as it is chosen; and whether track lists have the Quality column (on by default).
    - **Library:** scan folders, rescan, scan report.
    - **Playback:** queue behaviour (replace or add), gapless, volume normalisation (ReplayGain).
    - **Sources:** catalog sources and preset source visibility. Registered only.

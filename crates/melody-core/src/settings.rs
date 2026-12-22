@@ -32,6 +32,9 @@ pub struct SettingsValues {
     pub recommendations: bool,
     #[serde(rename = "ui.sidebarCollapsed")]
     pub sidebar_collapsed: bool,
+    /// Whether track lists have a Quality column.
+    #[serde(rename = "ui.showQuality")]
+    pub show_quality: bool,
     /// Where the offline cache goes; empty for the app's own folder.
     #[serde(rename = "cache.location")]
     pub cache_location: String,
@@ -99,6 +102,7 @@ fn defaults() -> Map<String, Value> {
         ("playback.replayGain", json!(false)),
         ("recommendations.enabled", json!(true)),
         ("ui.sidebarCollapsed", json!(false)),
+        ("ui.showQuality", json!(true)),
         ("cache.location", json!("")),
         ("cache.limitBytes", json!(5 * GIB)),
         ("cache.whileStreaming", json!(true)),

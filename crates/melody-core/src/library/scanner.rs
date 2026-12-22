@@ -67,6 +67,8 @@ struct Indexed {
     status: String,
     track_key: Option<String>,
     duration_ms: Option<u64>,
+    /// Whether the codec has been read. Files indexed without it are read again.
+    probed: bool,
 }
 
 #[derive(Clone)]
@@ -135,7 +137,8 @@ fn load_indexed(db: &Database) -> Result<HashMap<String, Indexed>> {
     db.read(|connection| {
         let mut statement = connection.prepare(
             "SELECT f.canonical_path, f.id, f.folder_id, f.rel_path, f.size, f.mtime,
-                    f.cover_stamp, f.status, t.track_key, t.duration_ms
+                    f.cover_stamp, f.status, t.track_key, t.duration_ms,
+                    t.id IS NULL OR t.codec IS NOT NULL
              FROM files f LEFT JOIN tracks t ON t.file_id = f.id",
         )?;
         let files = statement.query_map([], |row| {
@@ -151,6 +154,7 @@ fn load_indexed(db: &Database) -> Result<HashMap<String, Indexed>> {
                     status: row.get(7)?,
                     track_key: row.get(8)?,
                     duration_ms: row.get(9)?,
+                    probed: row.get(10)?,
                 },
             ))
         })?;
@@ -301,15 +305,16 @@ fn write_track(connection: &Connection, file_id: &str, parsed: &Parsed, tags: &T
             "INSERT INTO tracks (id, file_id, origin, title, artist, album, album_artist,
                  album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no,
                  year, genres_json, genre, path_tail, duration_ms, mbid, track_key,
-                 artwork_id, replaygain_json, listed_artist)
+                 artwork_id, replaygain_json, listed_artist, codec, bitrate_kbps)
              VALUES (?1, ?1, 'library', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-                 ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
+                 ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
              ON CONFLICT (id) DO UPDATE SET
                  title = ?2, artist = ?3, album = ?4, album_artist = ?5, album_id = ?6,
                  artist_id = ?7, title_fold = ?8, artist_fold = ?9, album_fold = ?10,
                  track_no = ?11, disc_no = ?12, year = ?13, genres_json = ?14, genre = ?15,
                  path_tail = ?16, duration_ms = ?17, mbid = ?18, track_key = ?19,
-                 artwork_id = ?20, replaygain_json = ?21, listed_artist = ?22",
+                 artwork_id = ?20, replaygain_json = ?21, listed_artist = ?22, codec = ?23,
+                 bitrate_kbps = ?24",
         )?
         .execute(params![
             file_id,
@@ -334,6 +339,8 @@ fn write_track(connection: &Connection, file_id: &str, parsed: &Parsed, tags: &T
             parsed.artwork.as_ref().map(|artwork| &artwork.id),
             tags.replaygain_json,
             listed_artist,
+            tags.codec,
+            tags.bitrate_kbps,
         ])?;
     Ok(())
 }
@@ -545,7 +552,8 @@ fn diff(
             Some(known)
                 if known.size == file.size
                     && known.mtime == file.mtime
-                    && known.cover_stamp == file.cover_stamp() =>
+                    && known.cover_stamp == file.cover_stamp()
+                    && known.probed =>
             {
                 if known.status != "present"
                     || known.folder_id != file.folder_id

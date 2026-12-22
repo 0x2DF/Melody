@@ -64,6 +64,12 @@ pub struct Track {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artwork_id: Option<String>,
     pub availability: Availability,
+    /// The audio's codec, or for a source track whose codec is not known, its
+    /// container.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]

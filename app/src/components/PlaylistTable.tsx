@@ -19,12 +19,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { IoPlay, IoReorderTwo } from 'react-icons/io5'
 import { Link, useNavigate } from 'react-router'
-import { formatDuration } from '../format'
+import { formatDuration, formatQuality } from '../format'
 import { queuePlay } from '../ipc/player'
 import { playlistMove, type PlaylistDetail, type PlaylistItem } from '../ipc/playlists'
 import { showError } from '../notify'
 import { run } from '../run'
 import { usePlayerStore } from '../stores/player'
+import { useShowQuality } from '../useSettings'
 import { ActionMenu } from './ActionMenu'
 import { Artwork } from './Artwork'
 import { AvailabilityIndicator } from './AvailabilityIndicator'
@@ -42,7 +43,19 @@ const GRID =
 /** With a column for how many times each track was played. */
 const GRID_PLAYS =
   'grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_5rem_2.25rem_2rem_4rem_4rem_2.25rem] @2xl:grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_5rem_2.25rem_2rem_4rem_4rem_2.25rem]'
+/** Added to the columns above when there is a Quality column. */
+const GRID_QUALITY =
+  '@3xl:grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_6rem_5rem_2.25rem_2rem_4rem_2.25rem]'
+const GRID_PLAYS_QUALITY =
+  '@3xl:grid-cols-[1.5rem_3rem_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_6rem_5rem_2.25rem_2rem_4rem_4rem_2.25rem]'
 const wide = 'hidden @2xl:flex'
+/** The Quality column needs more room still. */
+const widest = 'hidden @3xl:flex'
+
+function gridOf(counted: boolean, showQuality: boolean) {
+  if (counted) return cn(GRID_PLAYS, showQuality && GRID_PLAYS_QUALITY)
+  return cn(GRID, showQuality && GRID_QUALITY)
+}
 
 interface RowProps {
   item: PlaylistItem
@@ -59,6 +72,7 @@ interface RowProps {
 function Row({ item, index, top, playlistId, editable, counted, onRemove }: RowProps) {
   const navigate = useNavigate()
   const offline = useOfflineActions()
+  const showQuality = useShowQuality()
   const { track } = item
   const playingId = usePlayerStore((state) => state.player?.current?.track.id)
   const sortable = useSortable({ id: item.id, disabled: !editable })
@@ -86,7 +100,7 @@ function Row({ item, index, top, playlistId, editable, counted, onRemove }: RowP
         style={{ transform: CSS.Translate.toString(transform), transition, height: ROW_HEIGHT }}
         className={cn(
           'group text-muted hover:bg-hover grid items-center gap-4 rounded-md px-4 text-sm',
-          counted ? GRID_PLAYS : GRID,
+          gridOf(counted, showQuality),
           track.availability === 'unavailable' && 'opacity-75',
         )}
       >
@@ -148,6 +162,11 @@ function Row({ item, index, top, playlistId, editable, counted, onRemove }: RowP
             <span className="truncate">{track.album}</span>
           )}
         </div>
+        {showQuality && (
+          <div role="cell" className={cn(widest, 'whitespace-nowrap')}>
+            {formatQuality(track)}
+          </div>
+        )}
         <div role="cell" className="flex min-w-0">
           <SourceBadge origin={track.origin} />
         </div>
@@ -210,6 +229,7 @@ export function PlaylistTable({
   const { items, playlist } = detail
   const editable = playlist.kind !== 'most_played'
   const counted = playlist.kind === 'most_played'
+  const showQuality = useShowQuality()
   const [dragged, setDragged] = useState<string>()
   const held = items.findIndex((item) => item.id === dragged)
   const { listRef, virtualizer, margin } = useListVirtualizer(items.length, ROW_HEIGHT, held)
@@ -245,7 +265,7 @@ export function PlaylistTable({
           role="row"
           className={cn(
             'text-muted border-elevated grid items-center gap-4 border-b px-4 py-2 text-sm',
-            counted ? GRID_PLAYS : GRID,
+            gridOf(counted, showQuality),
           )}
         >
           <div role="columnheader" aria-label="Reorder" />
@@ -255,6 +275,11 @@ export function PlaylistTable({
           <div role="columnheader" className={wide}>
             Album
           </div>
+          {showQuality && (
+            <div role="columnheader" className={widest}>
+              Quality
+            </div>
+          )}
           <div role="columnheader">Source</div>
           <div role="columnheader" aria-label="Favorite" />
           <div role="columnheader" aria-label="Availability" />

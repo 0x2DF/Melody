@@ -77,6 +77,8 @@ struct Song {
     music_brainz_id: Option<String>,
     cover_art: Option<String>,
     suffix: Option<String>,
+    /// Kilobits per second.
+    bit_rate: Option<u32>,
     content_type: Option<String>,
     #[serde(default)]
     is_video: bool,
@@ -128,6 +130,7 @@ fn add(site: &Site, listing: &mut Listing, value: Value) -> Result<(), Error> {
         artwork_url: artwork.map(String::from),
         lyrics_url: None,
         extension: remote::extension(&suffix, song.content_type.as_deref()),
+        bitrate_kbps: song.bit_rate.filter(|kbps| *kbps > 0),
         item_id,
         title,
     });

@@ -260,12 +260,12 @@ const NAV: NavItem[] = [
 |---|---|
 | Home | Favorites and 100 Most Played shortcuts, the 10 songs played most recently, the 12 albums added most recently; for Registered users "Because you played…" and "From your sources" (the 12 albums catalog sources gained most recently) |
 | Search | One input, debounced 250 ms; grouped results (Library, Catalog sources, Preset sources, Stations) |
-| Library: Songs / Albums / Artists / Playlists / Folders | Track table or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree, each folder showing how many audio files are in it and every folder below it |
+| Library: Songs / Albums / Artists / Playlists / Folders | Track table (with a Quality column where there is room, unless `ui.showQuality` is off) or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree, each folder showing how many audio files are in it and every folder below it |
 | Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only and adds a Plays column |
 | Explore | Sections per §6.10; source filter chips |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
-| Settings | Sections per SRS Requirement 20, grouped into five tabs (an ARIA tablist with arrow, Home and End key navigation) of which only the chosen one is rendered: Appearance; Library and Data; Playback and Shortcuts; Sources and Offline cache; Account and Reset. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
+| Settings | Sections per SRS Requirement 20, grouped into five tabs (an ARIA tablist with arrow, Home and End key navigation) of which only the chosen one is rendered: Appearance; Library and Data; Playback and Shortcuts; Sources and Offline cache; Account and Reset. Appearance is a radio group of skins, each with its icon, then radio groups for the title bar and the transparency, then a switch for the Quality column; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
 | Detailed Track View | Overlay on the main view: artwork, metadata, source, controls, actions, lyrics pane, similar pane |
 | Current Queue View | Side panel: history (dimmed), now playing, up next; drag to reorder, remove, select to play. Each entry has a menu with "Add to playlist" and "Open in File Explorer" |
 
@@ -370,7 +370,7 @@ Images do not cross IPC. The WebView loads artwork, avatars and station icons fr
 - Scan incrementally:
   - Walk every folder before changing the index.
   - Compare `(path, size, mtime)` with the index.
-  - Parse only new or changed files with `lofty`.
+  - Parse only new or changed files with `lofty`, and those indexed without a codec.
   - Detect moves: a vanished file and a new one with the same size, modification time and `track_key`, matched one to one, keep the same file id.
   - Mark other files that no longer exist as removed. Their tracks leave the library, and the file record is kept, so a file restored at the same path regains its id.
   - Never remove files under a directory that could not be read.
@@ -389,6 +389,7 @@ Images do not cross IPC. The WebView loads artwork, avatars and station icons fr
 - A tag the parser refuses gets a second, lenient reading; an `.mp3` file that still fails is read through `karbon-audio`.
 - Tag fallbacks: artist = "Unknown Artist", album = parent folder name ("Unknown Album" when there is none), title = file name.
 - Tag text, genre counts and picture sizes are bounded; a file that makes the parser fail is reported and skipped.
+- Quality: the codec comes from the file's content, not its name. The bitrate is the audio stream's, as `lofty` reports it; for a file read through `karbon-audio`, it is the average of the file without its picture.
 - Album identity: `(album_artist || artist, album, disc set)`. "Various Artists" albums are grouped by album artist.
 
 ### 6.2 Track Identity & Resolution
@@ -422,6 +423,7 @@ Each kind of source has an adapter in `melody-core::sources`. The indexed kinds 
 **Rules:**
 - User sources (manifest, Subsonic) are mirrored into the local index (`source_tracks`), so they are searchable and listable offline. Their availability depends on reachability or the offline cache.
 - Preset sources are queried live. What they answer is written into the index with `origin = preset`. A result not seen for 30 days is forgotten, unless the queue, a playlist, the play history or the offline cache names it.
+- A source track's codec is named from its address or content type, so a container that holds several codecs is shown as itself (`M4A`, `OGG`). Its bitrate is known only from a Subsonic server.
 - Library lists and the library part of search leave preset tracks out. An album or artist page lists them only when Melody holds no other tracks of it.
 - All network access goes through the Rust core. Credentials never enter the WebView.
 - Secrets are stored under the key `melody/source/{source_id}`.
@@ -773,6 +775,8 @@ interface Track {
   trackKey: string
   artworkId?: string
   availability: Availability
+  codec?: string             // the container, where a source does not say more
+  bitrateKbps?: number
 }
 
 type TrackRef =
@@ -922,7 +926,7 @@ interface AuthState {
 |---|---|
 | `scan_folders` | `id, folder_ref, canonical_path, display_name, added_at, reachable, last_scan_at` |
 | `files` | `id, folder_id, rel_path, canonical_path, size, mtime, cover_stamp, status(present/removed/unavailable), indexed_at, added_at` |
-| `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json` |
+| `tracks` | `pk, id, file_id NULL, source_id NULL, item_id NULL, origin, title, artist, album, album_artist, listed_artist, album_id, artist_id, title_fold, artist_fold, album_fold, track_no, disc_no, year, genres_json, genre, path_tail, duration_ms, mbid, track_key, artwork_id, replaygain_json, codec, bitrate_kbps` |
 | `tracks_fts` | FTS5 over `tracks` (external content, keyed by `pk`, kept in step by triggers) |
 | `artwork` | `id(hash), w64_path, w300_path, w640_path, dominant_color` |
 | `sources` | `id, kind, name, url, is_preset, enabled, listed, sort, config_json, status, message, sync_token, last_refreshed_at` |

@@ -96,7 +96,7 @@ enum Backend {
 impl Decoder {
     pub fn open(mut reader: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Self, String> {
         match formats::sniff(reader.as_mut()) {
-            Kind::MonkeysAudio | Kind::Asf | Kind::Dolby => {
+            Kind::MonkeysAudio | Kind::Asf | Kind::Dolby { .. } => {
                 let extended = Extended::open(reader)?;
                 Ok(Self {
                     rate: extended.rate,
