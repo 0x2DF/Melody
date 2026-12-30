@@ -30,7 +30,7 @@
 Details are in the SDS. Raise it with the user before a change breaks any of these.
 
 - Audio never reaches Melody infrastructure. Local files play in place and are never modified.
-- The device is the system of record (SQLite). The backend (Supabase) stays thin.
+- The device is the system of record (SQLite), except for Discoveries, which the backend holds per user. The backend (Supabase) stays thin.
 - Core logic is Rust; the React UI renders state and sends commands.
 - Core crates (`crates/`) have no Tauri dependency.
 - Platform differences sit behind traits.

@@ -10,10 +10,11 @@ Melody is a **local-first desktop music player**, built so that the same code ca
    - Catalog tracks stream from hosts the user controls.
    - Preset tracks stream from their public providers.
    - Melody infrastructure never receives, stores or relays audio.
-2. **The device is the system of record.** The library index, playlists, queue, play history, settings and caches live in a local SQLite database.
+2. **The device is the system of record.** The library index, playlists, queue, play history, settings and caches live in a local SQLite database. Discoveries are the one exception: the backend holds the list, because the user's assistant and all their devices share it, and each device keeps a copy (§6.18).
 3. **Thin backend.** The server handles only what cannot be done on the device:
    - Accounts, tiers, avatars and account deletion.
    - The Jam session registry and the signing of Jam tickets.
+   - The user's discoveries, as text, and the connector through which an assistant edits them.
    - A proxy that keeps third-party API keys secret and enforces tier gates.
 4. **Core logic in Rust, UI in React.**
    - Everything that must keep running without a visible window lives in the Rust core: scanning, the index, the queue, playback and networking. On Android this is what keeps background playback working.
@@ -40,9 +41,9 @@ graph TB
 
     subgraph Melody["Melody backend (Supabase)"]
         AUTH["Auth"]
-        PG[("Postgres: profiles, tiers, feature gates, preset sources, jam sessions, rate limits")]
+        PG[("Postgres: profiles, tiers, feature gates, preset sources, jam sessions, discoveries, rate limits")]
         ST[("Storage: avatars")]
-        EF["Edge Functions: similarity, jam-ticket, account"]
+        EF["Edge Functions: similarity, jam-ticket, account, discoveries-mcp"]
     end
 
     subgraph Third["Third-party services"]
@@ -51,10 +52,12 @@ graph TB
         LRC["LRCLIB"]
         RB["Radio Browser"]
         PRE["Preset sources (Jamendo, Internet Archive)"]
+        YT["YouTube (search page, embedded player)"]
     end
 
     USERSRC["User catalog sources (manifest hosts, Subsonic servers)"]
     PEER["Jam peers (same LAN)"]
+    AI["User's AI assistant (e.g. Claude)"]
 
     CORE --> AUTH
     CORE --> PG
@@ -62,6 +65,9 @@ graph TB
     CORE --> ST
     EF --> LFM
     EF --> LB
+    CORE --> YT
+    UI -- "embedded player" --> YT
+    AI -- "MCP, OAuth" --> EF
     CORE --> LRC
     CORE --> RB
     CORE --> PRE
@@ -102,7 +108,7 @@ Melody/
   docs/                  SRS.md, SDS.md, PLAN.md
   app/                   React UI (Vite)
     src/components/      shared UI kit
-    src/views/           Home, Search, Explore, Radio, Jam, Library views, Settings
+    src/views/           Home, Search, Explore, Discoveries, Radio, Jam, Library views, Settings
     src/stores/          Zustand stores
     src/ipc/             wrappers for commands and events, over generated types
   src-tauri/             Tauri app crate (commands, plugins, platform implementations)
@@ -112,8 +118,9 @@ Melody/
     melody-jam/          Jam host/guest networking
   supabase/
     migrations/          SQL schema, RLS, functions
-    functions/           Edge Functions: similarity, jam-ticket, account
+    functions/           Edge Functions: similarity, jam-ticket, account, discoveries-mcp
     tests/               pgTAP tests
+  web/                   static page that approves an assistant's access
 ```
 The core crates have no Tauri dependency. That lets them be tested headless and reused unchanged on Android. `melody-audio` and `melody-jam` depend on `melody-core`; `melody-core` depends on neither and drives the engine through its `PlaybackEngine` trait.
 
@@ -220,6 +227,7 @@ In every skin, text meets 4.5:1 against its background, including the faded rows
 │ │ Home      │ │ │ Gradient header: ‹ › title  [account]    │ │
 │ │ Search    │ │ ├──────────────────────────────────────────┤ │
 │ │ Explore   │ │ │ Content: card grids / track tables       │ │
+│ │ Discover. │ │ │                                          │ │
 │ │ Radio     │ │ │                                          │ │
 │ │ Jam       │ │ │                                          │ │
 │ └───────────┘ │ │                                          │ │
@@ -239,7 +247,7 @@ In every skin, text meets 4.5:1 against its background, including the faded rows
 type Tier = 'unregistered' | 'registered' | 'premium'
 type Feature =
   | 'catalog_sources' | 'manifest_generation' | 'offline_cache' | 'explore'
-  | 'online_lyrics' | 'recommendations' | 'radio' | 'jam'
+  | 'online_lyrics' | 'recommendations' | 'radio' | 'jam' | 'discoveries'
 
 interface NavItem { id: string; label: string; icon: IconType; route: string; feature?: Feature }
 
@@ -247,6 +255,7 @@ const NAV: NavItem[] = [
   { id: 'home',    label: 'Home',    route: '/' },
   { id: 'search',  label: 'Search',  route: '/search' },
   { id: 'explore', label: 'Explore', route: '/explore', feature: 'explore' },
+  { id: 'discoveries', label: 'Discoveries', route: '/discoveries', feature: 'discoveries' },
   { id: 'radio',   label: 'Radio',   route: '/radio',   feature: 'radio' },
   { id: 'jam',     label: 'Jam',     route: '/jam',     feature: 'jam' },
 ]
@@ -264,6 +273,7 @@ const NAV: NavItem[] = [
 | Library: Songs / Albums / Artists / Playlists / Folders | Track table (with a Quality column where there is room, unless `ui.showQuality` is off) or card grid with sort, filter, shuffle-all. Artists lists album artists (the track artist where there is none). Playlists is a card grid with New playlist and Import playlist. Folders holds scan folder management (add, remove, rescan), a link to the scan report and a directory tree, each folder showing how many audio files are in it and every folder below it |
 | Album / Artist / Playlist | Gradient header with artwork and play/shuffle actions, track table; artist pages add similar artists. A playlist's table adds drag-to-reorder, source badges, a Favorite heart and a "Suggested" marker for autofilled entries; its menu offers Edit details, export, Remove all tracks and Delete playlist. 100 Most Played is read-only and adds a Plays column |
 | Explore | Sections per §6.10; source filter chips |
+| Discoveries | The preview player over a list with search, sort, and status, genre and favorite filters; add, edit, import, export and refresh. Each row shows whether an assistant added it and whether it needs details (§6.18) |
 | Radio | Favourites, search, browse by country/genre/language |
 | Jam | Start Jam (code + QR, participants, Jam queue) or Join Jam (code entry) |
 | Settings | Sections per SRS Requirement 20, grouped into five tabs (an ARIA tablist with arrow, Home and End key navigation) of which only the chosen one is rendered: Appearance; Library and Data; Playback and Shortcuts; Sources and Offline cache; Account and Reset. Appearance is a radio group of skins, each with its icon, then a radio group for the title bar, a slider for the transparency, then a switch for the Quality column; Library shares scan folder management with the Folders view; Shortcuts lists §4.7 read-only; Reset asks for confirmation |
@@ -350,6 +360,7 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
 | Sources | `sources_list`, `source_add(source)`, `source_update(id, change)`, `source_remove(id)`, `source_refresh(id)`, `presets_list`, `preset_toggle(id, enabled)` | `sources:status` |
 | Explore | `explore_new(sourceId?)`, `explore_popular(sourceId)`, `explore_genres(sourceId?)`, `explore_genre(genre, sourceId?)`, `sources_recent_albums` | `explore:changed` (covers for a listing have arrived) |
+| Discoveries | `discoveries_list`, `discovery_add(song)`, `discovery_update(id, change)`, `discovery_delete(id)`, `discovery_videos(id)`, `discoveries_sync`, `discoveries_import`, `discoveries_export`, `assistants_list`, `assistant_disconnect(id)` | `discoveries:changed` |
 | Manifest | `manifest_generate(folderId, path, baseUrl?, artwork)`; the output folder is chosen in the system picker | `manifest:progress` |
 | Offline cache | `cache_pin(refs)`, `cache_unpin(refs)`, `cache_status`, `cache_clear`, `cache_set_location(reset)`; `settings_set` refuses `cache.location`, so the UI never names a path | `cache:changed`, `cache:error` |
 | Lyrics | `lyrics_get(trackId)` | — |
@@ -720,7 +731,7 @@ type JamServerMsg =
 - **Sync:** at startup and every 45 minutes the core refreshes the session and fetches the gates, so a change made by an administrator arrives within an hour. While the backend is unreachable it tries every 5 minutes.
 - **Offline:** while the backend cannot be reached, the cached tier applies for 30 days after the last successful refresh. A refresh the backend rejects signs the user out at once and asks them to sign in again. Signing out works offline.
 - **Avatars:** the app crops a chosen picture to a JPEG of at most 256 px before uploading it. It downloads avatars only from the backend's own `avatars` bucket, re-encodes them and caches them for offline display. A new profile has no picture, including one created through Google.
-- **Account deletion:** the `account` Edge Function (`DELETE`) verifies the caller and, with the service role, deletes their avatar and auth user. The profile and Jam sessions cascade. Local data is kept.
+- **Account deletion:** the `account` Edge Function (`DELETE`) verifies the caller and, with the service role, deletes their avatar and auth user. The profile, Jam sessions and discoveries cascade. Local data is kept.
 - **Tier claim:** a Custom Access Token Hook adds a `tier` claim (`registered` | `premium`) from `profiles.tier`, which server-side gates read. Tier changes apply at the next token refresh.
 - **Unregistered** means no session. The core computes access as `tierRank(session?.tier ?? 'unregistered') >= tierRank(gate.min_tier)`. A gate never fetched needs a registered user.
 
@@ -730,6 +741,7 @@ type JamServerMsg =
 | `recommendations` (incl. autofill) | Server: Edge Function checks the JWT claim against `feature_gates` |
 | `explore` | Server: RLS on `preset_sources` |
 | `jam` | Server: `jam_create` / `jam_join` RPCs check the gate. Host: verifies the guest's ticket |
+| `discoveries` | Server: RLS on `discoveries`; the `discoveries-mcp` Edge Function checks the gate |
 | `catalog_sources`, `manifest_generation`, `offline_cache`, `online_lyrics`, `radio` | Client only: these call user-owned or public services directly, so the core enforces them |
 
 ### 6.15 Offline Cache
@@ -754,6 +766,38 @@ Settings are stored as key/value JSON in the `settings` table. Each change is wr
 - **Levels:** one byte each, 0 to -120 dB, of the transform's power over the window length squared (Spek's scale: a full-scale sine reads -12 dB).
 - **IPC:** the answer is raw bytes: sample rate, channel count and duration as little-endian `u32`s, then the levels. One analysis runs at a time: starting one cancels the last, and `spectrogram_cancel` stops the request it names.
 - **UI:** `SpectrogramDialog` draws the levels on a canvas with a palette of 256 colours. Themed colours run from the panel colour through the accent to the text colour, so louder stands out on dark and light skins alike.
+
+---
+
+### 6.18 Discoveries
+Discoveries are descriptions of songs, held in tables of their own. They are never written to `tracks`, have no `TrackRef` and are not read by search, the queue, playlists, history or matching (§6.2).
+
+- **Ownership:** each row of the backend's `discoveries` table carries the `user_id` it belongs to, and RLS limits every read and write to that user (§8.2). The device's copy records its `user_id` too, and the core reads only the rows of the signed-in user.
+- **Local copy:** the `discoveries` table in SQLite, which the view reads. Signing out deletes it, after a warning when changes are unsent. A session the backend rejects keeps it, hidden, until the same user signs in; another user signing in deletes it.
+- **Sync:** the core pushes, then pulls, at startup, after sign-in, when the view opens or is refreshed, after a local change, and every 5 minutes while running.
+  - A local change is written to the copy and to `discovery_changes` in one transaction, and sent as the changed fields only. The last to arrive wins, field by field. Ids are made on the device, so a repeated send has no further effect.
+  - A pull asks for rows whose `updated_at`, set by the backend, is later than the last pull less 5 minutes; reapplying a row is harmless. Fields with an unsent change are not overwritten.
+  - A deletion sets `deleted_at`. Deleted rows are removed after 90 days; a device that last pulled before that replaces its copy with a full pull.
+- **Duplicates:** `track_key` (§6.2) is computed when both artist and title are present, in the core and in `supabase/functions/_shared`; both are tested against the same fixture of names and keys. A unique index allows one live row per user and key. An addition that meets an existing one is answered with it, and a device whose offline addition meets one drops its own in favour of it.
+- **Videos:** only the chosen `video_id` is stored. The core searches YouTube from the device: it reads the public results page for the artist and title, and takes the first 6 videos that have a length, which leaves out live streams. The page is untrusted: its size is limited, and ids are checked before use. A search runs only when a discovery without a video is previewed or the user asks for other results. The first result is chosen until the user picks another. A pasted link is reduced to its 11-character video id.
+- **Preview:** YouTube's own player, visible, in a frame that the CSP allows only from the player's origin. The page loads no remote script: it controls the frame through `postMessage`, and checks the origin of what it receives. It never enters the engine, the queue or the media controls. Starting it sends `pause`; a `player:state` that starts playing, leaving the view or minimizing the window stops it. YouTube refuses to play for a page that sends no referrer, and does not allow background play.
+- **Import:** the user picks Explore Music's `music_list.json` in the system picker; `player_data.json` beside it is read when present. Both are limited to 10 MiB and validated. `fav` sets the favorite mark, `dislike` sets Dismissed, and the chosen video, or else the first result, becomes the video. The disc, and a reference that is not an `https` link, are kept in the note. Entries with neither artist nor title, and songs already in the list, are skipped and counted in the result.
+- **Export:** Melody JSON, `{ melodyDiscoveries: 1, exportedAt, discoveries }`, written where the user chooses. Import recognises it by `melodyDiscoveries`.
+
+**Assistant connector**
+- **Protocol:** `discoveries-mcp` is a remote MCP server over Streamable HTTP. The user adds its URL to their assistant once.
+- **Sign-in:** Supabase Auth's OAuth 2.1 server, with PKCE and dynamic client registration. An unauthenticated request is answered with `401` and the location of the server's metadata. The static page in `web/`, hosted over HTTPS, signs the user in, names the client asking and its redirect address, and asks for approval.
+- **Limits of access:** a token issued to an assistant carries a `client_id` claim, which the app's own sessions lack. The function acts with the caller's token, never the service role, so RLS applies. Tokens with a `client_id` are refused by every other table, RPC, storage bucket and Edge Function, and cannot delete discoveries.
+- **Tools:**
+
+| Tool | Does |
+|---|---|
+| `search_songs(query?, status?, genre?, limit?)` | Finds discoveries, 50 at most per call |
+| `add_song(title, artist?, album?, genre?, reference_url?, video_url?, note?)` | Adds one with `added_via = 'assistant'`, or returns the existing one |
+| `update_song(id, change)` | Changes its details, status or favorite mark |
+
+- **Input:** validated like any untrusted data: lengths as in §8.2, `https` reference links, and YouTube video ids. Text is shown as text only. Calls are rate-limited per user.
+- **Disconnecting:** `assistants_list` and `assistant_disconnect` show and revoke the approvals given.
 
 ---
 
@@ -912,6 +956,23 @@ interface JamEntry {
 }
 interface TrackMeta { title: string; artist: string; album?: string; durationMs?: number; artworkUrl?: string }
 
+interface Discovery {
+  id: string
+  title: string              // this or artist may be empty: the discovery needs details
+  artist: string
+  album?: string
+  genre?: string             // may be nested, e.g. 'Pop/jpop'
+  referenceUrl?: string
+  note?: string
+  videoId?: string
+  status: 'to_listen' | 'added' | 'dismissed'
+  favorite: boolean
+  addedVia: 'user' | 'import' | 'assistant'
+  createdAt: number
+}
+interface DiscoveryVideo { videoId: string; title: string; channel: string }
+interface Assistant { id: string; name: string; approvedAt: number }
+
 interface UserSession { userId: string; email: string; displayName: string; avatarId?: string; tier: Tier }
 interface FeatureGate { feature: Feature; minTier: Tier }
 interface AuthState {
@@ -953,6 +1014,9 @@ interface AuthState {
 | `lyrics_cache` | `track_key, duration_s, kind(synced/static/none), body, source, fetched_at` |
 | `similarity_cache` | `request_hash, response_json, fetched_at` |
 | `radio_favorites` | `station_id, snapshot_json, added_at` |
+| `discoveries` | `id, user_id, title, artist, album, genre, reference_url, note, video_id, status, favorite, added_via, track_key, created_at, updated_at` (a copy of the backend's rows, §6.18) |
+| `discovery_changes` | `id, user_id, discovery_id, change_json, at` (changes not yet sent) |
+| `discovery_sync` | `user_id, pulled_at` |
 | `scan_report` | `id, path, reason, at` |
 | `settings` | `key, value_json, updated_at` |
 | `gates_cache` | `feature, min_tier, fetched_at` |
@@ -1002,11 +1066,34 @@ create table jam_sessions (
   expires_at timestamptz not null default now() + interval '12 hours'
 );
 
+create table discoveries (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  title text not null default '' check (length(title) <= 300),
+  artist text not null default '' check (length(artist) <= 300),
+  album text check (length(album) <= 300),
+  genre text check (length(genre) <= 100),
+  reference_url text check (reference_url ~ '^https://' and length(reference_url) <= 2000),
+  note text check (length(note) <= 2000),
+  video_id text check (video_id ~ '^[A-Za-z0-9_-]{11}$'),
+  status text not null default 'to_listen' check (status in ('to_listen', 'added', 'dismissed')),
+  favorite boolean not null default false,
+  added_via text not null default 'user' check (added_via in ('user', 'import', 'assistant')),
+  track_key text,                      -- null while the artist or title is missing
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  check (title <> '' or artist <> '')
+);
+create unique index on discoveries (user_id, track_key) where deleted_at is null;
+create index on discoveries (user_id, updated_at);
+
 create table rate_limits (
   user_id uuid not null references auth.users on delete cascade,
+  feature text not null,
   window_start timestamptz not null,
   count int not null,
-  primary key (user_id, window_start)
+  primary key (user_id, feature, window_start)
 );
 ```
 
@@ -1022,13 +1109,17 @@ create table rate_limits (
   - `jam_create(lan_endpoints, cert_fingerprint)`: checks the `jam` gate, ends any active session the caller hosts, and returns `id` and `join_code`.
   - `jam_join(join_code)`: checks the `jam` gate and that the session is active and unexpired, then returns `id`, `lan_endpoints`, `cert_fingerprint` and the host's display name.
   - `jam_end(id)`: host only.
-- **`rate_limits`:** no direct access. The `similarity` function increments it through a service-role function.
+- **`discoveries`:**
+  - Users select, insert and update only rows whose `user_id` is their own, and only when their tier meets the `discoveries` gate. Rows are deleted by setting `deleted_at`.
+  - A trigger keeps `user_id` and `created_at` from changing, sets `updated_at`, refuses more than 5,000 live rows per user, and for a token with a `client_id` claim sets `added_via` to `assistant` on insert and refuses a change to `deleted_at`.
+- **Assistant tokens:** a restrictive policy on every other table and on the `avatars` bucket, and a check in the Jam RPCs, refuse a token with a `client_id` claim.
+- **`rate_limits`:** no direct access. The `similarity` and `discoveries-mcp` functions increment it, each under its own `feature`, through a service-role function.
 - **Storage bucket `avatars`:** public read by URL. Owners write and list only under `{user_id}/`. PNG or JPEG, up to 1 MB.
 - **Custom Access Token Hook:** `custom_access_token_hook(event)` adds `tier` from `profiles`.
-- **Scheduled cleanup:** a `pg_cron` job marks expired sessions as ended and deletes old rate-limit windows every 15 minutes.
+- **Scheduled cleanup:** a `pg_cron` job marks expired sessions as ended, and deletes old rate-limit windows and discoveries deleted more than 90 days ago, every 15 minutes.
 
 **Seed data** (a migration, so hosted projects get it):
-- **`feature_gates`:** `catalog_sources`, `manifest_generation`, `offline_cache`, `explore`, `online_lyrics`, `recommendations`, `radio` and `jam`, each with minimum tier `registered`.
+- **`feature_gates`:** `catalog_sources`, `manifest_generation`, `offline_cache`, `explore`, `online_lyrics`, `recommendations`, `radio`, `jam` and `discoveries`, each with minimum tier `registered`.
 - **`preset_sources`:** Jamendo and Internet Archive.
 
 **Administration:** administrators manage `profiles.tier`, `feature_gates` and `preset_sources` through the Supabase dashboard or SQL with the service role.
@@ -1142,6 +1233,7 @@ interface AppError {
 | Online services | Offline, timeout, 429, 5xx | Serve cache if present; otherwise inline unavailable state with retry; exponential backoff (1 s → 30 s) |
 | Gate | Feature requires a higher tier | Gate splash (sign in) or "Not available for your account" |
 | Jam | Host unreachable, transfer failed, file too large | Specific message ("Join from the same Wi-Fi"); entry marked failed |
+| Discoveries | Changes not sent, video not playable, video search failed | Keep the change and retry; offer other results, the browser or pasting a link |
 | Auth | Bad credentials, expired session | Message from Supabase; on a rejected refresh fall back to Unregistered features with a sign-in prompt; when unreachable, apply §6.14 Offline |
 
 - Transient failures appear as toasts. View-level failures render inline empty or error states, like the v1 `error.tsx` pattern. A persistent offline indicator appears in the sidebar footer while the operating system reports no network connection.
@@ -1155,9 +1247,9 @@ interface AppError {
 - **Secrets:** source credentials and the Supabase refresh token live in the OS credential store. They are never written to SQLite or logs, and tokens never reach the WebView.
 - **Tauri:**
   - The capability allowlist exposes only the documented commands.
-  - The CSP disallows remote scripts.
+  - The CSP disallows remote scripts, and frames other than the YouTube preview player (§6.18).
   - The WebView never fetches catalog URLs directly; media reaches it only as core-provided data (images through `melodyimg`, metadata).
-- **Untrusted input:** manifest, Subsonic, preset and Jam data is validated against schemas and size limits. URLs and redirects are restricted per §6.3, and Jam file types are sniffed before use.
+- **Untrusted input:** manifest, Subsonic, preset, Jam, discovery and imported data is validated against schemas and size limits. URLs and redirects are restricted per §6.3, and Jam file types are sniffed before use.
 - **Jam:**
   - Listens on private-network interfaces only, over TLS with a pinned ephemeral certificate.
   - Guests authenticate with session-scoped signed tickets, never their access tokens.
@@ -1165,7 +1257,7 @@ interface AppError {
 - **Backend:**
   - RLS on every table.
   - Tier changes and gates are writable only by the service role.
-  - Edge Functions validate JWTs; `similarity` rate-limits per user.
+  - Edge Functions validate JWTs; `similarity` and `discoveries-mcp` rate-limit per user. All but `discoveries-mcp` refuse tokens issued to an assistant.
 - **Updates:** signed through the Tauri updater.
 
 ### 12.2 Data Leaving the Device
@@ -1180,6 +1272,9 @@ interface AppError {
 | Jam session registry | Host id, LAN addresses, certificate fingerprint | Supabase | Until expiry (12 h) |
 | Jam ticket | Join code; the ticket carries display name, avatar URL and tier to the host | Supabase, Jam host | No |
 | Jam content | Library metadata (host), audio files (guests) | Jam peers on the LAN only | — |
+| Discoveries | The discoveries, with their notes and status | Supabase, assistants the user connected | Yes, until deleted (then up to 90 days) |
+| Discovery video search | Artist and title | YouTube | Only the chosen video id |
+| Discovery preview | Video id, and what YouTube's player collects | YouTube | — |
 
 No audio, library index, playlist, queue or play history is ever sent to Melody's backend.
 
@@ -1198,14 +1293,15 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
   - Manifest parser and generator (round trip).
   - Similarity merging and autofill selection.
   - Offline tier grace period.
+  - Discoveries: sync, offline changes, duplicates, change of user, import and export, and reading a YouTube results page.
   - Fetch rules: credential scoping, redirects and private addresses.
 - **Scanner tests:** fixture folders with valid, corrupt, untagged, duplicate and nested files. Incremental rescans after add, modify, move and delete. A simulated unreachable folder.
 - **Audio tests:** decode a fixture of every supported format. Gapless join verified sample-exactly on fixture pairs. Seeking accuracy. Output device change and preload invalidation. HTTP reader against `wiremock`, with ranges, ignored ranges, stalls and errors.
 - **Adapter tests:** `wiremock` fakes of manifest hosts and the Subsonic API, covering pagination, auth failures and malformed data.
 - **Jam tests:** in-process host and multiple guests over loopback, covering join, add (url, upload, host), reorder, guest drop mid-transfer, ticket rejection, host timeout, crash recovery and cleanup.
 - **Backend tests:**
-  - pgTAP: RLS (tier immutability, preset visibility by tier, Jam RPC gate checks).
-  - Deno tests: `similarity` against mocked Last.fm and ListenBrainz responses (gate denial, rate limiting), ticket signing, and account deletion.
+  - pgTAP: RLS (tier immutability, preset visibility by tier, Jam RPC gate checks, discoveries isolated between users, and assistant tokens refused everywhere else).
+  - Deno tests: `similarity` against mocked Last.fm and ListenBrainz responses (gate denial, rate limiting), ticket signing, account deletion, the connector's tools and authentication, and `track_key` against the shared fixture.
   - Account flow: the core against the local stack, following the emailed links (`pnpm test:stack`).
   - These need Docker and run locally (`pnpm test:db`, `pnpm test:functions`); CI does not run them.
 - **UI tests:** Vitest and Testing Library for components and stores, with a mocked IPC layer.
@@ -1220,6 +1316,7 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 - **Packages:** Windows NSIS/MSI, code-signed.
 - **Updates:** `tauri-plugin-updater` with signed update manifests.
 - **Backend:** `supabase/migrations` is applied with the Supabase CLI. Local development uses `supabase start`. Edge Functions are deployed with `supabase functions deploy`.
+- **Approval page:** `web/` is deployed to a static HTTPS host, set as the OAuth server's authorization page.
 - **Configuration:**
   - The client is built with the Supabase URL and publishable key only (§6.14).
   - Edge Function secrets live in Supabase.
@@ -1237,3 +1334,4 @@ No audio, library index, playlist, queue or play history is ever sent to Melody'
 - **Background playback:** the `PlaybackHost` foreground service owns the engine. The queue advances in the core, so playback continues with the UI destroyed. Audio focus, becoming-noisy (headphones unplugged) and media-button events are routed to the controller.
 - **Layout:** responsive breakpoints switch to the phone layout (SRS §3.3).
 - **Jam:** works on Android over Wi-Fi. While a Jam is hosted, the host runs as a foreground service.
+- **Discoveries:** the same view and sync. Previews play only while the view is on screen; they do not use the `PlaybackHost`.

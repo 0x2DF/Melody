@@ -14,6 +14,7 @@ A signed-in user can extend the library with **catalog sources** they control. T
 - **Lyrics**.
 - Internet **radio**.
 - **Jam**: a shared queue that guests on the same Wi-Fi add to, played on the host's device.
+- **Discoveries**: a personal list of songs to listen to again before adding them to the library, which the user's own AI assistant can add to.
 
 The layout follows the familiar "streaming app" arrangement, dark by default and re-skinnable:
 - A sidebar with navigation and a library panel.
@@ -26,8 +27,8 @@ The layout follows the familiar "streaming app" arrangement, dark by default and
 - **Out of scope:**
   - Uploading, hosting or storing user audio on Melody infrastructure.
   - Billing and payments.
-  - AI or LLM features.
-  - Syncing playlists or queues across devices.
+  - AI or LLM features inside the app. An outside assistant may edit Discoveries (Requirement 24).
+  - Syncing playlists or queues across devices. Discoveries is the only list that syncs.
   - A web build.
   - Remote listen-along (Jam is same-network only).
   - Free-text prompt playlist generation.
@@ -44,6 +45,8 @@ The layout follows the familiar "streaming app" arrangement, dark by default and
 | Suggestion-only track | A recommended track that matches no source. It is shown but cannot be played. |
 | Queue | The ordered list of tracks for playback on this device. |
 | Jam | A temporary shared queue hosted on one device, to which guests on the same local network add tracks. |
+| Discovery | A song the user wants to listen to again before deciding whether to add it to the library. It is a description of a song, not a track: it has no audio and belongs to no source. |
+| Assistant | An AI application, such as Claude, that the user has connected to their Melody account. |
 | Tier | The user's access level: Unregistered, Registered or Premium. |
 
 ---
@@ -73,6 +76,7 @@ The layout follows the familiar "streaming app" arrangement, dark by default and
 | Recommendations, playlist autofill | — | ✓ | ✓ |
 | Radio | — | ✓ | ✓ |
 | Jam (host or join) | — | ✓ | ✓ |
+| Discoveries | — | ✓ | ✓ |
 
 When an Unregistered user opens a gated view, the system SHALL show a sign-in splash explaining what the feature offers.
 
@@ -88,7 +92,7 @@ When an Unregistered user opens a gated view, the system SHALL show a sign-in sp
 
 ### 3.2 Window Layout
 1. **Sidebar** (left, collapsible)
-   - **Navigation:** Home, Search, Explore, Radio, Jam.
+   - **Navigation:** Home, Search, Explore, Discoveries, Radio, Jam.
    - **Library panel:**
      - Filter chips: Playlists, Albums, Artists, Songs, Folders.
      - The user's playlists, with a "+" to create one.
@@ -475,7 +479,7 @@ The same views adapt to a phone layout:
 3. The session SHALL be stored in the operating-system credential store and refresh automatically.
 4. When signed in, the sidebar SHALL show the profile (display name, avatar) and tier.
 5. Users SHALL be able to edit their display name and avatar, and to delete their account.
-6. Signing out SHALL clear the session and stop any Jam. Local library, playlists and settings SHALL be kept.
+6. Signing out SHALL clear the session, stop any Jam and remove the device's copy of Discoveries. Local library, playlists and settings SHALL be kept.
 7. All local features SHALL work without an account and without network access.
 
 **Edge Cases:**
@@ -508,7 +512,7 @@ The same views adapt to a phone layout:
    - **Offline cache:** location, size limit, keep what is played, clear. Registered only.
    - **Recommendations:** on/off. Registered only.
    - **Data:** where the data is kept, and why when it is not beside the app.
-   - **Account:** profile, sign out, delete account.
+   - **Account:** profile, connected assistants, sign out, delete account.
    - **Shortcuts:** keyboard shortcuts.
    - **Reset:** restore all settings to defaults.
 2. Settings SHALL be saved immediately and survive crashes. An interrupted change SHALL leave the last saved value.
@@ -569,6 +573,40 @@ The same views adapt to a phone layout:
 
 ---
 
+### Requirement 24 – Discoveries
+**User Story:** As a Registered user, I want a list of songs to listen to again, which I can add to by talking to an AI assistant, so that I can decide which ones to add to my library.
+
+**Acceptance Criteria:**
+1. Discoveries SHALL belong to the user's account. Only that user, and assistants they have connected, SHALL be able to read or change them. Every device the user signs in on SHALL show the same list.
+2. Discoveries SHALL be kept apart from the library. They SHALL NOT appear in library views, Search, Explore, playlists, the queue, play history, 100 Most Played or recommendations, and SHALL NOT be matched to library tracks.
+3. A discovery SHALL hold a title, artist, album, genre, reference link, note, chosen video, status and favorite mark. Its status is one of:
+   - **To listen:** the status of a new discovery.
+   - **Added:** the user has added the song to their library themselves.
+   - **Dismissed:** the user does not want it.
+4. The view SHALL show the To listen discoveries by default, and allow searching, sorting, and filtering by status, genre and favorite.
+5. Users SHALL be able to add, edit and delete discoveries, and change their status and favorite mark.
+6. The user SHALL be able to preview a discovery in a visible YouTube player inside the view, move to the next or previous one in the list as filtered, and shuffle. A preview that ends SHALL be followed by the next.
+7. WHEN a preview starts THEN Melody's playback SHALL pause. WHEN Melody's playback starts, the user leaves the view or the window is minimized THEN the preview SHALL stop.
+8. WHEN a discovery has no video THEN the system SHALL look one up. The user SHALL be able to choose another result or paste a YouTube link.
+9. Users SHALL be able to connect an assistant to their account, and to see and disconnect the connected ones. Connecting SHALL require the user to sign in and approve it.
+10. A connected assistant SHALL be able to search, add and edit discoveries, including their status and favorite mark. It SHALL NOT be able to delete them, or to read or change anything else in the account.
+11. WHEN a song is added that has the same artist and title as an existing discovery, whatever its status, THEN no second one SHALL be created, and whoever is adding it SHALL be told of the one that exists.
+12. A discovery added by an assistant SHALL be marked as such, and SHALL appear in a running app within 5 minutes, or at once when the user refreshes the view.
+13. Users SHALL be able to import the song list of the Explore Music app, with its favorites, dislikes (as Dismissed) and videos, and to export their discoveries to a file that can be imported again.
+14. A user SHALL be able to have at most 5,000 discoveries.
+
+**Edge Cases:**
+- IF a discovery lacks a title or an artist THEN it SHALL be kept and marked as needing details. It is left out of the check for duplicates.
+- IF the device is offline THEN the list SHALL be shown and stay editable, changes SHALL be sent when the connection returns, and previews SHALL be unavailable.
+- IF the same discovery was changed in two places THEN the change that reaches the backend last SHALL win, field by field.
+- IF the user signs out with changes not yet sent THEN the system SHALL warn that they will be lost.
+- IF another user signs in on the device THEN they SHALL NOT see the previous user's discoveries.
+- IF a video cannot be played in the app THEN the system SHALL offer other results and opening it in the browser.
+- IF a video cannot be looked up THEN the system SHALL say so and offer pasting a link or searching in the browser.
+- WHEN the account is deleted THEN its discoveries SHALL be deleted with it.
+
+---
+
 ## 5. Non-Functional Requirements
 
 ### 5.1 Performance
@@ -584,6 +622,7 @@ The same views adapt to a phone layout:
 - 1,000 playlists of up to 2,048 entries each.
 - Queues up to 10,000 entries.
 - Jams with up to 20 participants.
+- Up to 5,000 discoveries per user.
 
 ### 5.3 Offline Operation
 Library, playlists, queue, settings and cached tracks SHALL work fully without network access.
@@ -591,13 +630,13 @@ Library, playlists, queue, settings and cached tracks SHALL work fully without n
 ### 5.4 Privacy
 1. Audio files SHALL never be uploaded to or stored on Melody infrastructure.
 2. The library index, playlists, queue, play history and settings SHALL stay on the device.
-3. Track metadata SHALL leave the device only while a feature that needs it is in use. The cases are listed in SDS §12.2. Melody's servers SHALL NOT store it.
+3. Track metadata SHALL leave the device only while a feature that needs it is in use. The cases are listed in SDS §12.2. Melody's servers SHALL NOT store it, except for discoveries, which are text kept in the user's account.
 4. Jam traffic between participants SHALL stay on the local network.
 
 ### 5.5 Security
 1. Source credentials and session tokens SHALL be kept in the operating-system credential store.
 2. All traffic to Melody's backend and to third-party services SHALL use TLS.
-3. Content from manifests, sources and Jam peers SHALL be treated as untrusted and validated.
+3. Content from manifests, sources, Jam peers and assistants SHALL be treated as untrusted and validated.
 4. Tier-gated features that depend on Melody's backend SHALL be enforced server-side.
 
 ### 5.6 Compatibility
