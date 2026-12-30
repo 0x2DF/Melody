@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 pub use api::Config;
+pub(crate) use api::{Api, ApiError, DiscoveryRow};
 pub use avatar::MAX_INPUT as MAX_AVATAR_FILE;
 
 use crate::db::Database;
@@ -30,7 +31,7 @@ use crate::identity::sha1_hex;
 use crate::model::{AuthState, Feature, SignUpOutcome, Tier, UserSession};
 use crate::platform::SecretStore;
 use crate::time::now_ms;
-use api::{Api, ApiError, Tokens};
+use api::Tokens;
 use store::CachedAccount;
 
 const REFRESH_TOKEN: &str = "melody/session";
@@ -371,6 +372,8 @@ impl Accounts {
             account.tier = profile.tier;
         }
         let avatar = account.avatar_url.clone();
+        // What another user left on this device is not for this one.
+        crate::discoveries::clear_others(&self.inner.db, &account.user_id)?;
         store::save_account(&self.inner.db, account)?;
         if let Some(url) = avatar {
             self.fetch_avatar(api, &url).await;
@@ -515,6 +518,7 @@ impl Accounts {
             tracing::warn!(?error, "could not end the session on the server");
         }
         self.forget()?;
+        crate::discoveries::clear(&self.inner.db)?;
         self.memory().session_ended = false;
         self.publish()
     }
@@ -538,6 +542,15 @@ impl Accounts {
         let account = store::account(&self.inner.db)?.ok_or_else(signed_out)?;
         let token = token.ok_or(ApiError::Unreachable)?;
         Ok((token, account))
+    }
+
+    /// What a request on behalf of the signed-in user needs: the backend, an
+    /// access token and the user's id.
+    pub(crate) async fn authorized(&self) -> Result<(Api, String, String)> {
+        let api = self.api()?.clone();
+        let _operation = self.inner.operation.lock().await;
+        let (token, account) = self.session().await?;
+        Ok((api, token, account.user_id))
     }
 
     pub async fn set_display_name(&self, name: &str) -> Result<()> {
@@ -591,6 +604,7 @@ impl Accounts {
         let (token, _) = self.session().await?;
         api.delete_account(&token).await?;
         self.forget()?;
+        crate::discoveries::clear(&self.inner.db)?;
         self.publish()
     }
 }

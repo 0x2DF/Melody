@@ -61,7 +61,7 @@ select throws_ok(
 set local role anon;
 set local request.jwt.claims to '{"role": "anon"}';
 
-select is((select count(*) from public.feature_gates)::int, 8, 'anyone reads the gates');
+select is((select count(*) from public.feature_gates)::int, 9, 'anyone reads the gates');
 select is((select count(*) from public.preset_sources)::int, 0, 'presets are hidden when signed out');
 select throws_ok('select * from public.profiles', '42501', null, 'profiles are hidden when signed out');
 

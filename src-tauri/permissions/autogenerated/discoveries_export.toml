@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discoveries-export"
+description = "Enables the discoveries_export command without any pre-configured scope."
+commands.allow = ["discoveries_export"]
+
+[[permission]]
+identifier = "deny-discoveries-export"
+description = "Denies the discoveries_export command without any pre-configured scope."
+commands.deny = ["discoveries_export"]

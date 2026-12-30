@@ -1,6 +1,7 @@
 import type { AuthState, UserSession } from './auth'
 import type { CacheRef, CacheStatus } from './cache'
 import type { DataLocation } from './data'
+import type { Discovery, DiscoveryChange, DiscoveryImport, DiscoveryVideo } from './discoveries'
 import type { Album, Artist, FolderListing, ScanFolder, ScanReportEntry, Track } from './library'
 import type { PlayerState, QueueState } from './player'
 import type { Lyrics, Playlist, PlaylistItem } from './playlists'
@@ -91,6 +92,17 @@ export const mockItem = (track: Track, id = `entry-${track.id}`): PlaylistItem =
   addedAt: 1,
 })
 
+export const mockDiscovery = (id: string, overrides: Partial<Discovery> = {}): Discovery => ({
+  id,
+  title: `Song ${id}`,
+  artist: 'Artist',
+  status: 'to_listen',
+  favorite: false,
+  addedVia: 'user',
+  createdAt: 1,
+  ...overrides,
+})
+
 export const mockUser = (overrides: Partial<UserSession> = {}): UserSession => ({
   userId: 'user-1',
   email: 'ada@example.test',
@@ -114,6 +126,7 @@ export const mockAuth = (user?: UserSession, overrides: Partial<AuthState> = {})
       'recommendations',
       'radio',
       'jam',
+      'discoveries',
     ] as const
   ).map((feature) => ({ feature, minTier: 'registered' })),
   reachable: true,
@@ -153,6 +166,12 @@ export interface MockLibrary {
   unreachable: string[]
   pinned: CacheRef[]
   dataLocation: DataLocation
+  discoveries: Discovery[]
+  /** What a video search finds; `null` makes it fail. */
+  videos: DiscoveryVideo[] | null
+  unsent: number
+  /** What importing songs returns next; `null` is a cancelled dialog. */
+  importedSongs: DiscoveryImport | null
 }
 
 /** An in-memory core for UI tests. */
@@ -185,6 +204,10 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     unreachable: [],
     pinned: [],
     dataLocation: { path: 'C:/Melody/data' },
+    discoveries: [],
+    videos: [],
+    unsent: 0,
+    importedSongs: null,
     ...initial,
   }
   const listeners = new Map<string, Set<(payload: never) => void>>()
@@ -241,6 +264,14 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     library.pinned = pinned
     emit('cache:changed', null)
   }
+
+  const changeDiscovery = (song: Discovery, change: DiscoveryChange) => {
+    const { video, ...rest } = change
+    Object.assign(song, rest, video === undefined ? {} : { videoId: video })
+    emit('discoveries:changed', null)
+    return { ...song }
+  }
+  const discovery = (id: string) => library.discoveries.find((song) => song.id === id)!
 
   const handlers: Record<string, (args: Record<string, never>) => unknown> = {
     settings_get: () => settings,
@@ -398,6 +429,31 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
       library.sources = library.sources.filter((source) => source.id !== id)
     },
     source_refresh: () => undefined,
+    discoveries_list: () => library.discoveries.map((song) => ({ ...song })),
+    discovery_add: ({ song }) => {
+      const added = mockDiscovery(`d${nextId++}`, { title: '', artist: '' })
+      library.discoveries = [added, ...library.discoveries]
+      return changeDiscovery(added, song)
+    },
+    discovery_update: ({ id, change }) => changeDiscovery(discovery(id), change),
+    discovery_delete: ({ id }) => {
+      library.discoveries = library.discoveries.filter((song) => song.id !== id)
+      emit('discoveries:changed', null)
+    },
+    discovery_videos: ({ id }) => {
+      if (!library.videos) {
+        throw { code: 'VIDEO_SEARCH_FAILED', message: 'YouTube failed.', retryable: true }
+      }
+      const song = discovery(id)
+      const first = library.videos[0]
+      if (first && !song.videoId) changeDiscovery(song, { video: first.videoId })
+      return library.videos
+    },
+    discovery_open: () => undefined,
+    discoveries_sync: () => undefined,
+    discoveries_unsent: () => library.unsent,
+    discoveries_import: () => library.importedSongs,
+    discoveries_export: () => 'Discoveries.json',
     manifest_generate: () => ({ tracks: 2, parts: 1 }),
     cache_status: cache,
     cache_pin: ({ refs }) => pin([...library.pinned, ...(refs as CacheRef[])]),
@@ -425,6 +481,7 @@ export function createMockTransport(initial: Partial<MockLibrary> = {}) {
     // The player itself is the core's; tests check what it is asked to do.
     ...Object.fromEntries(
       [
+        'pause',
         'toggle',
         'next',
         'previous',

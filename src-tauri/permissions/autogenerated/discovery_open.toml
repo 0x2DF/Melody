@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discovery-open"
+description = "Enables the discovery_open command without any pre-configured scope."
+commands.allow = ["discovery_open"]
+
+[[permission]]
+identifier = "deny-discovery-open"
+description = "Denies the discovery_open command without any pre-configured scope."
+commands.deny = ["discovery_open"]

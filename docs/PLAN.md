@@ -31,6 +31,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 13 | Skins | User-selectable skins, each with its own app icon | 🟢 | |
 | 14 | Data folder | Data kept in the install folder, moved there without loss | 🟡 | [What is left](#remaining-in-phase-14) |
 | 15 | Android port (outline) | Android build reusing UI and core | 🔴 | |
+| 16 | Discoveries | A personal list of songs to listen to again, which an AI assistant can add to | 🟡 | [What is left](#remaining-in-phase-16) |
 
 **Status key:** 🟢 100% done · 🟡 more than 0% and less than 100% · 🔴 0%
 
@@ -469,3 +470,48 @@ Views added by later phases are built from the same tokens and checked in every 
 - Phone layout: bottom navigation, mini player, full-screen Detailed Track View.
 - Jam hosting as a foreground service over Wi-Fi.
 - Android packaging and distribution.
+
+---
+
+## 17. Phase 16 – Discoveries
+
+**Goal:** the user keeps a list of songs to listen to again, apart from the library, and adds to it by talking to an AI assistant (SRS Requirement 24, SDS §6.18).
+
+Built and tested against the local Supabase stack. It does not depend on Phase 15 and can be built before it; the Android port then reuses it.
+
+### Backend
+- Migration: `discoveries` with its policies, trigger and cleanup; the `discoveries` gate.
+
+### Core
+- Migration: `discoveries`, `discovery_changes`, `discovery_sync`.
+- Sync with offline changes, tied to the signed-in user; removal at sign-out and change of user.
+- Import of the Explore Music list; export and import of Melody's own file.
+- YouTube search from the device.
+- `discoveries_*` and `discovery_*` commands and `discoveries:changed`.
+
+### UI
+- Discoveries view behind its gate: list, search, sort, filters, add, edit, status, favorite, import, export, refresh, and the marks for assistant additions and missing details.
+- Preview player with next, previous, shuffle and choosing another video; CSP exception for its frame.
+- Warning at sign-out when changes are unsent.
+
+### Assistant connector
+- Migration: `feature` in `rate_limits`; refusal of assistant tokens everywhere but `discoveries`.
+- `track_key` in `supabase/functions/_shared`, with a fixture shared with the core.
+- `discoveries-mcp` Edge Function with `search_songs`, `add_song` and `update_song`.
+- OAuth server set up on the hosted project; approval page in `web/`, deployed to a static host.
+- Settings → Account: connected assistants, with disconnect (`assistants_list`, `assistant_disconnect`).
+- README: how to set up the connector and add it to Claude.
+
+### Tests
+- pgTAP: one user cannot read or change another's discoveries; an assistant's token reaches nothing else and cannot delete.
+- Core: sync, conflicts, duplicates, offline changes, sign-out, change of user, import, export and reading a YouTube results page.
+- Deno: connector tools and authentication, shared `track_key` fixture.
+- UI: the view, its filters, and the preview and Melody's player stopping each other.
+
+**Done when:** a song the user asks Claude to add, from a computer or a phone, appears in Discoveries for that user only, can be previewed there, and appears nowhere else in Melody; and the Explore Music list has been imported.
+
+### Remaining in Phase 16
+- The assistant connector and its tests. It needs the hosted Supabase project of Phase 6, since Claude on the web and on a phone cannot reach a local one. Supabase's OAuth server is in beta, so first prove that Claude can connect to an Edge Function through it, that its tokens carry `client_id` and cannot change the account through Supabase Auth itself, and that approvals can be listed and revoked.
+- Replace the YouTube search that reads the public results page with the YouTube Data API, behind an Edge Function that holds the key and limits searches per user. The results page can change without notice, and YouTube's terms restrict automated reading of it.
+- Verify in the running app: signing in, importing the Explore Music list, and a preview that stops when the window is minimized.
+- Verify in an installed build that YouTube's player plays in the app window. If it refuses for want of a referrer, serve the player from a page on `localhost`.

@@ -3,4 +3,4 @@
 /**
  * A feature with a minimum tier.
  */
-export type Feature = "catalog_sources" | "manifest_generation" | "offline_cache" | "explore" | "online_lyrics" | "recommendations" | "radio" | "jam";
+export type Feature = "catalog_sources" | "manifest_generation" | "offline_cache" | "explore" | "online_lyrics" | "recommendations" | "radio" | "jam" | "discoveries";

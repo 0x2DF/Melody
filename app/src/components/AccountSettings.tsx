@@ -8,6 +8,8 @@ import {
   type AuthState,
   type UserSession,
 } from '../ipc/auth'
+import { discoveriesUnsent } from '../ipc/discoveries'
+import { plural } from '../format'
 import { showError, showSuccess } from '../notify'
 import { useSessionStore } from '../stores/session'
 import { useUiStore } from '../stores/ui'
@@ -54,8 +56,15 @@ function DisplayName({ user }: { user: UserSession }) {
 
 function SignedIn({ auth, user }: { auth: AuthState; user: UserSession }) {
   const [deleting, setDeleting] = useState(false)
+  const [unsent, setUnsent] = useState(0)
   const avatar = useMutation({ mutationFn: accountSetAvatar, onError: showError })
   const signOut = useMutation({ mutationFn: authSignOut, onError: showError })
+  // Signing out drops this device's copy of the discoveries.
+  const askToSignOut = useMutation({
+    mutationFn: discoveriesUnsent,
+    onSuccess: (count) => (count > 0 ? setUnsent(count) : signOut.mutate()),
+    onError: showError,
+  })
   const remove = useMutation({
     mutationFn: accountDelete,
     onSuccess: () => showSuccess('Your account was deleted.'),
@@ -87,9 +96,13 @@ function SignedIn({ auth, user }: { auth: AuthState; user: UserSession }) {
       <DisplayName user={user} />
       <p className="text-muted text-sm">
         Signing out or deleting your account keeps the music, playlists and settings on this device.
+        Your discoveries stay in your account until you delete it.
       </p>
       <div className="flex gap-2">
-        <Button disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+        <Button
+          disabled={signOut.isPending || askToSignOut.isPending}
+          onClick={() => askToSignOut.mutate()}
+        >
           Sign out
         </Button>
         <Button variant="ghost" disabled={remove.isPending} onClick={() => setDeleting(true)}>
@@ -97,10 +110,18 @@ function SignedIn({ auth, user }: { auth: AuthState; user: UserSession }) {
         </Button>
       </div>
       <ConfirmModal
+        open={unsent > 0}
+        onOpenChange={(open) => !open && setUnsent(0)}
+        title="Sign out and lose changes?"
+        description={`Changes to ${plural(unsent, 'discovery', 'discoveries')} have not reached your account yet. Signing out now loses them.`}
+        confirmLabel="Sign out"
+        onConfirm={() => signOut.mutate()}
+      />
+      <ConfirmModal
         open={deleting}
         onOpenChange={setDeleting}
         title="Delete your account?"
-        description="Your account and picture are removed from Melody's servers for good. This cannot be undone."
+        description="Your account, picture and discoveries are removed from Melody's servers for good. This cannot be undone."
         confirmLabel="Delete account"
         onConfirm={() => remove.mutate()}
       />

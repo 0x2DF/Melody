@@ -15,6 +15,7 @@ use melody_core::accounts::{Accounts, Config};
 use melody_core::cache::{self, Cache};
 use melody_core::data_dir;
 use melody_core::db::Database;
+use melody_core::discoveries::Discoveries;
 use melody_core::events::{CoreEvent, EventBus};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
@@ -107,13 +108,16 @@ pub fn run() {
                 platform.library_fs.clone(),
                 data_dir.join("artwork"),
             ));
-            let player = start_player(&platform, db, events.clone(), settings.clone())?;
+            let player = start_player(&platform, db.clone(), events.clone(), settings.clone())?;
             player.set_cache(cache.clone());
             app.manage(player);
             app.manage(Arc::new(Analyses::new(events.clone())));
             cache::spawn_services(sources.clone(), cache.clone());
             app.manage(sources);
             app.manage(cache);
+            let discoveries = Discoveries::new(accounts.clone(), db, events.clone())?;
+            tauri::async_runtime::spawn(discoveries.clone().run());
+            app.manage(discoveries);
             start_accounts(app, accounts, events);
             app.manage(settings);
             app.manage(library);
@@ -195,6 +199,16 @@ pub fn run() {
             commands::explore_genre,
             commands::sources_recent_albums,
             commands::manifest_generate,
+            commands::discoveries_list,
+            commands::discovery_add,
+            commands::discovery_update,
+            commands::discovery_delete,
+            commands::discovery_videos,
+            commands::discovery_open,
+            commands::discoveries_sync,
+            commands::discoveries_unsent,
+            commands::discoveries_import,
+            commands::discoveries_export,
             commands::cache_status,
             commands::cache_pin,
             commands::cache_unpin,

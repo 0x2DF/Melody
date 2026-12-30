@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discovery-add"
+description = "Enables the discovery_add command without any pre-configured scope."
+commands.allow = ["discovery_add"]
+
+[[permission]]
+identifier = "deny-discovery-add"
+description = "Denies the discovery_add command without any pre-configured scope."
+commands.deny = ["discovery_add"]

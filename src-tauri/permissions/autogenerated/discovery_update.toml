@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discovery-update"
+description = "Enables the discovery_update command without any pre-configured scope."
+commands.allow = ["discovery_update"]
+
+[[permission]]
+identifier = "deny-discovery-update"
+description = "Denies the discovery_update command without any pre-configured scope."
+commands.deny = ["discovery_update"]

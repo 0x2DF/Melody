@@ -6,6 +6,7 @@ import { Button } from './Button'
 /** What each gated view offers. */
 const OFFERS: Partial<Record<Feature, string>> = {
   explore: 'Discover music from your catalog sources and public collections.',
+  discoveries: 'Keep a list of songs to listen to again, on every device you sign in on.',
   radio: 'Listen to internet radio stations from around the world.',
   jam: 'Let friends on the same Wi-Fi add songs to what you are playing.',
 }

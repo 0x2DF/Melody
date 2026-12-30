@@ -24,6 +24,16 @@ fn path_of(file: FilePath) -> Result<std::path::PathBuf> {
     file.into_path().map_err(|_| failed())
 }
 
+fn read(file: std::fs::File, max_bytes: u64) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    // Reading one byte more than allowed shows the file is too large.
+    file.take(max_bytes + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(AppError::new("FILE_TOO_LARGE", "That file is too large."));
+    }
+    Ok(bytes)
+}
+
 #[async_trait]
 impl FileDialogs for DialogFiles {
     async fn open_file(&self, filter: FileFilter, max_bytes: u64) -> Result<Option<PickedFile>> {
@@ -39,15 +49,7 @@ impl FileDialogs for DialogFiles {
             return Ok(None);
         };
         let path = path_of(file)?;
-        let too_big = || AppError::new("FILE_TOO_LARGE", "That file is too large.");
-        let mut bytes = Vec::new();
-        // Reading one byte more than allowed shows the file is too large.
-        std::fs::File::open(&path)?
-            .take(max_bytes + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > max_bytes {
-            return Err(too_big());
-        }
+        let bytes = read(std::fs::File::open(&path)?, max_bytes)?;
         Ok(Some(PickedFile {
             name: path
                 .file_name()
@@ -56,6 +58,22 @@ impl FileDialogs for DialogFiles {
             dir: path.parent().map(|dir| dir.to_string_lossy().into_owned()),
             bytes,
         }))
+    }
+
+    fn open_beside(
+        &self,
+        file: &PickedFile,
+        name: &str,
+        max_bytes: u64,
+    ) -> Result<Option<Vec<u8>>> {
+        let Some(dir) = &file.dir else {
+            return Ok(None);
+        };
+        match std::fs::File::open(std::path::Path::new(dir).join(name)) {
+            Ok(file) => read(file, max_bytes).map(Some),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
     }
 
     async fn save_file(

@@ -166,3 +166,95 @@ async fn accounts_work_against_the_local_stack() {
         .unwrap_err();
     assert_eq!(error.code, "AUTH_REJECTED", "{error}");
 }
+
+#[tokio::test]
+#[ignore = "needs `supabase start`"]
+async fn discoveries_follow_the_user_against_the_local_stack() {
+    use crate::discoveries::Discoveries;
+    use crate::model::{DiscoveryChange, DiscoveryStatus};
+
+    let open = |accounts: &Accounts| {
+        let inner = &accounts.inner;
+        Discoveries::new(accounts.clone(), inner.db.clone(), inner.events.clone()).unwrap()
+    };
+    let song = |artist: &str, title: &str| DiscoveryChange {
+        artist: Some(artist.into()),
+        title: Some(title.into()),
+        ..Default::default()
+    };
+    let titles = |list: &Discoveries| -> Vec<String> {
+        let mut titles: Vec<_> = list.list().unwrap().into_iter().map(|d| d.title).collect();
+        titles.sort();
+        titles
+    };
+    async fn sign_up(accounts: &Accounts) -> String {
+        let email = format!("{}@example.test", uuid::Uuid::new_v4().simple());
+        accounts.sign_up(&email, "password-1").await.unwrap();
+        accounts
+            .open_link(&emailed_link(&email).await)
+            .await
+            .unwrap();
+        email
+    }
+
+    let (_dir, computer) = device(&Arc::new(Secrets::default()));
+    let email = sign_up(&computer).await;
+    let (_dir2, phone) = device(&Arc::new(Secrets::default()));
+    phone.sign_in_password(&email, "password-1").await.unwrap();
+    let (on_computer, on_phone) = (open(&computer), open(&phone));
+
+    // What is added on one shows on the other.
+    let one = on_computer.add(song("Ada", "One")).unwrap();
+    on_computer.add(song("Ada", "Two")).unwrap();
+    on_computer.sync().await.unwrap();
+    on_phone.sync().await.unwrap();
+    assert_eq!(titles(&on_phone), ["One", "Two"]);
+    assert_eq!(on_phone.list().unwrap(), on_computer.list().unwrap());
+
+    // Changes to different fields of a song both stand.
+    let favorite = DiscoveryChange {
+        favorite: Some(true),
+        ..Default::default()
+    };
+    let added = DiscoveryChange {
+        status: Some(DiscoveryStatus::Added),
+        ..Default::default()
+    };
+    on_computer.update(&one.id, favorite).unwrap();
+    on_phone.update(&one.id, added).unwrap();
+    on_computer.sync().await.unwrap();
+    on_phone.sync().await.unwrap();
+    on_computer.sync().await.unwrap();
+    for list in [&on_computer, &on_phone] {
+        let song = list
+            .list()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.id == one.id)
+            .unwrap();
+        assert!(song.favorite && song.status == DiscoveryStatus::Added);
+    }
+
+    // The same song added on both becomes one, and the rest of the batch stays.
+    on_computer.add(song("Ada", "Three")).unwrap();
+    on_phone.add(song("ADA", "three")).unwrap();
+    on_phone.add(song("Ada", "Four")).unwrap();
+    on_computer.sync().await.unwrap();
+    on_phone.sync().await.unwrap();
+    on_computer.sync().await.unwrap();
+    assert_eq!(titles(&on_phone), ["Four", "One", "Three", "Two"]);
+    assert_eq!(titles(&on_computer), titles(&on_phone));
+
+    on_phone.delete(&one.id).unwrap();
+    on_phone.sync().await.unwrap();
+    on_computer.sync().await.unwrap();
+    assert_eq!(titles(&on_computer), ["Four", "Three", "Two"]);
+
+    // Another user on the same device sees none of it.
+    phone.sign_out().await.unwrap();
+    sign_up(&phone).await;
+    on_phone.sync().await.unwrap();
+    assert!(titles(&on_phone).is_empty());
+    phone.delete_account().await.unwrap();
+    computer.delete_account().await.unwrap();
+}

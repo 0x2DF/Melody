@@ -5,11 +5,13 @@ use std::sync::Arc;
 
 use melody_core::accounts::{Accounts, MAX_AVATAR_FILE};
 use melody_core::cache::{self, Cache};
+use melody_core::discoveries::{self, Discoveries};
 use melody_core::library::Library;
 use melody_core::lyrics::LyricsReader;
 use melody_core::model::{
-    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, DataLocation, ExploreTracks,
-    Feature, FolderListing, Lyrics, ManifestSummary, NewSource, PlayScope, PlayerState, Playlist,
+    Album, AlbumQuery, Artist, AuthState, CacheRef, CacheStatus, DataLocation, Discovery,
+    DiscoveryChange, DiscoveryImport, DiscoveryPage, DiscoveryVideo, ExploreTracks, Feature,
+    FolderListing, Lyrics, ManifestSummary, NewSource, PlayScope, PlayerState, Playlist,
     PlaylistDetail, PlaylistExport, PlaylistFormat, PlaylistImport, PlaylistMatches, QueueState,
     Repeat, ScanFolder, ScanReportEntry, SearchResults, SearchScope, SignUpOutcome, Source,
     SourceChange, Track, TrackPage, TrackQuery,
@@ -620,7 +622,10 @@ pub async fn auth_sign_in_magic_link(accounts: State<'_, Accounts>, email: Strin
 /// Opens the browser; the sign-in finishes through a `melody://` link.
 #[tauri::command]
 pub async fn auth_sign_in_google(app: AppHandle, accounts: State<'_, Accounts>) -> Result<()> {
-    let url = accounts.google_url().await?;
+    open_in_browser(&app, accounts.google_url().await?)
+}
+
+fn open_in_browser(app: &AppHandle, url: String) -> Result<()> {
     app.opener().open_url(url, None::<&str>).map_err(|error| {
         tracing::error!(%error, "could not open the browser");
         AppError::new("BROWSER_FAILED", "The browser could not be opened.")
@@ -822,4 +827,111 @@ pub async fn mini_player_close(app: AppHandle) -> Result<()> {
 fn window_error(error: tauri::Error) -> AppError {
     tracing::error!(%error, "could not change the mini player");
     AppError::new("WINDOW", "Could not change the mini player.")
+}
+
+async fn with_discoveries<T: Send + 'static>(
+    discoveries: State<'_, Discoveries>,
+    job: impl FnOnce(&Discoveries) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let discoveries = discoveries.inner().clone();
+    blocking(move || job(&discoveries)).await
+}
+
+#[tauri::command]
+pub async fn discoveries_list(discoveries: State<'_, Discoveries>) -> Result<Vec<Discovery>> {
+    with_discoveries(discoveries, Discoveries::list).await
+}
+
+#[tauri::command]
+pub async fn discovery_add(
+    discoveries: State<'_, Discoveries>,
+    song: DiscoveryChange,
+) -> Result<Discovery> {
+    with_discoveries(discoveries, move |list| list.add(song)).await
+}
+
+#[tauri::command]
+pub async fn discovery_update(
+    discoveries: State<'_, Discoveries>,
+    id: String,
+    change: DiscoveryChange,
+) -> Result<Discovery> {
+    with_discoveries(discoveries, move |list| list.update(&id, change)).await
+}
+
+#[tauri::command]
+pub async fn discovery_delete(discoveries: State<'_, Discoveries>, id: String) -> Result<()> {
+    with_discoveries(discoveries, move |list| list.delete(&id)).await
+}
+
+#[tauri::command]
+pub async fn discovery_videos(
+    discoveries: State<'_, Discoveries>,
+    id: String,
+) -> Result<Vec<DiscoveryVideo>> {
+    discoveries.videos(&id).await
+}
+
+/// Opens a page about a discovery. The core makes the address, so the UI never
+/// supplies one.
+#[tauri::command]
+pub async fn discovery_open(
+    app: AppHandle,
+    discoveries: State<'_, Discoveries>,
+    id: String,
+    page: DiscoveryPage,
+) -> Result<()> {
+    let url = with_discoveries(discoveries, move |list| list.page(&id, page)).await?;
+    open_in_browser(&app, url)
+}
+
+#[tauri::command]
+pub async fn discoveries_sync(discoveries: State<'_, Discoveries>) -> Result<()> {
+    discoveries.sync().await
+}
+
+/// How many discoveries have changes that signing out would lose.
+#[tauri::command]
+pub async fn discoveries_unsent(discoveries: State<'_, Discoveries>) -> Result<u32> {
+    with_discoveries(discoveries, Discoveries::unsent).await
+}
+
+const DISCOVERIES_FILE: FileFilter = FileFilter {
+    label: "List of songs",
+    extensions: &["json"],
+};
+
+/// `None` when the user cancels.
+#[tauri::command]
+pub async fn discoveries_import(
+    platform: State<'_, Platform>,
+    discoveries: State<'_, Discoveries>,
+) -> Result<Option<DiscoveryImport>> {
+    let dialogs = &platform.file_dialogs;
+    let Some(file) = dialogs
+        .open_file(DISCOVERIES_FILE, discoveries::MAX_FILE)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let companion =
+        dialogs.open_beside(&file, discoveries::COMPANION_FILE, discoveries::MAX_FILE)?;
+    with_discoveries(discoveries, move |list| {
+        list.import(&file.bytes, companion.as_deref())
+    })
+    .await
+    .map(Some)
+}
+
+/// Returns the file's name, or `None` when the user cancels.
+#[tauri::command]
+pub async fn discoveries_export(
+    platform: State<'_, Platform>,
+    discoveries: State<'_, Discoveries>,
+) -> Result<Option<String>> {
+    let bytes = with_discoveries(discoveries, Discoveries::export).await?;
+    platform
+        .file_dialogs
+        .save_file("Discoveries.json", DISCOVERIES_FILE, bytes)
+        .await
 }

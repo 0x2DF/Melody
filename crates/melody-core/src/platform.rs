@@ -99,6 +99,10 @@ pub struct PickedFile {
 pub trait FileDialogs: Send + Sync {
     /// `None` when the user cancels. A larger file is refused with an error.
     async fn open_file(&self, filter: FileFilter, max_bytes: u64) -> Result<Option<PickedFile>>;
+    /// Reads `name` from the folder `file` was picked from, for a file that comes
+    /// in two parts. `None` when there is none, or the platform has no folders.
+    fn open_beside(&self, file: &PickedFile, name: &str, max_bytes: u64)
+    -> Result<Option<Vec<u8>>>;
     /// Writes `bytes` where the user chooses and returns the file's name, or
     /// `None` when the user cancels.
     async fn save_file(
