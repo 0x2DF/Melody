@@ -199,21 +199,38 @@ The Internet Archive needs no key. Its `config` can name the collections to sear
 
 ### Hosted project
 
-1. Create a project at supabase.com, then apply the schema and deploy the function:
+`<ref>` is the project's reference, the 20 letters in its dashboard address.
+
+1. Create a project at supabase.com, then apply the schema and deploy the function. `db push` works
+   on the local stack unless it is given `--remote`; add `--dry-run` to see what it would apply.
    ```
    pnpm exec supabase login
    pnpm exec supabase link --project-ref <ref>
-   pnpm exec supabase db push
-   pnpm exec supabase functions deploy account
+   pnpm exec supabase db push --remote
+   pnpm exec supabase functions deploy account --use-api
    ```
 2. In the dashboard, under Authentication:
-   - URL configuration: set the site URL to `melody://auth/callback` and add it to the redirect URLs.
+   - URL Configuration: set the Site URL to `melody://auth/callback` and add the same address to the
+     Redirect URLs. Without them, a sign-in ends at `http://localhost:3000` instead of in the app.
    - Email provider: keep "Confirm email" on and set the minimum password length to 8.
-   - Hooks: enable the Custom Access Token hook with `public.custom_access_token_hook`.
-   - SMTP: add your own server. The built-in one sends only a few emails an hour.
-3. Google sign-in: create an OAuth client (web application) in Google Cloud with the redirect URI
-   `https://<ref>.supabase.co/auth/v1/callback`, then enter its ID and secret in the Google provider.
-4. Build the app with the project's URL and publishable key in the two variables above.
+   - Hooks: add the Custom Access Token hook, of type Postgres, with
+     `public.custom_access_token_hook`. Without it, Explore's presets and Discoveries stay closed.
+   - SMTP: add your own server before others sign up. The built-in one sends about 2 emails an hour,
+     and only to members of the project's organization.
+3. Google sign-in: in the Google Auth Platform, set the audience to External and keep to the scopes
+   `openid`, `userinfo.email` and `userinfo.profile`. Create a client of type "Web application" with
+   the authorized redirect URI `https://<ref>.supabase.co/auth/v1/callback` and no JavaScript
+   origins. Then enable the Google provider in Supabase with the client's ID and secret.
+4. Set the project's URL and publishable key (`sb_publishable_…`, never the secret key), then open a
+   new terminal to build or run the app:
+   ```powershell
+   setx MELODY_SUPABASE_URL "https://<ref>.supabase.co"
+   ```
+   ```powershell
+   setx MELODY_SUPABASE_KEY "<publishable key>"
+   ```
+   They stay set for later builds. To use the local stack in one terminal, set the `$env:` variables
+   from [Local stack](#local-stack) there.
 
 ## Under the hood
 

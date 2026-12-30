@@ -21,7 +21,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 3 | Playback & queue | Play local music with a full player bar, queue and media controls | 🟢 | |
 | 4 | Playlists & local lyrics | Playlists, Favorites, 100 Most Played, import/export, embedded and sidecar lyrics | 🟢 | |
 | 5 | Settings & offline polish | Complete offline player | 🟢 | |
-| 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🟡 | [What is left](#remaining-in-phase-6) |
+| 6 | Backend & accounts | Supabase project, sign-in, tiers and feature gates | 🟢 | |
 | 7 | Catalog sources & offline cache | Manifest and Subsonic sources, manifest generator, offline cache | 🟡 | [What is left](#remaining-in-phase-7) |
 | 8 | Preset sources, Explore & remote search | Jamendo, Internet Archive, Explore view, grouped search | 🟡 | [What is left](#remaining-in-phase-8) |
 | 9 | Recommendations & autofill | Similarity Edge Function, similar tracks and artists, playlist autofill | 🔴 | |
@@ -250,14 +250,6 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 - A hosted Supabase project with the Google provider, set up as described in the README.
 
 **Done when:** a user can sign up and in by all three methods, gated views show the splash when signed out, and a tier or gate change made in the dashboard reaches the app within an hour.
-
-### Remaining in Phase 6
-- Create the hosted Supabase project and set it up as described under "Hosted project" in the [README](../README.md#hosted-project).
-- Create a Google OAuth client, enable the Google provider and verify Google sign-in, which has only run against mocks.
-- Verify in the running app:
-  - Sign up and sign in by all three methods, with a `melody://` link opening the app from the browser.
-  - Explore, Radio and Jam show the sign-in splash when signed out.
-  - A tier or gate change made in the dashboard arrives within an hour.
 
 ---
 
