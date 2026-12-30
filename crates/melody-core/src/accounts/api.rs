@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use crate::error::AppError;
-use crate::model::Tier;
+use crate::model::{AddedVia, DiscoveryStatus, Tier};
 use crate::sources::PresetRow;
 
 pub const REDIRECT: &str = "melody://auth/callback";
@@ -114,6 +114,26 @@ pub struct Profile {
 pub struct GateRow {
     pub feature: String,
     pub min_tier: String,
+}
+
+/// A discovery as the backend holds it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct DiscoveryRow {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub genre: Option<String>,
+    pub reference_url: Option<String>,
+    pub note: Option<String>,
+    pub video_id: Option<String>,
+    pub status: DiscoveryStatus,
+    pub favorite: bool,
+    pub added_via: AddedVia,
+    pub track_key: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Clone)]
@@ -278,6 +298,52 @@ impl Api {
     pub(crate) async fn presets(&self, token: &str) -> Result<Vec<PresetRow>, ApiError> {
         let path = "/rest/v1/preset_sources?select=id,kind,name,config,enabled,sort";
         decode(send(self.request(Method::GET, path, Some(token))).await?).await
+    }
+
+    /// Adds discoveries. One whose id is there already was sent before, and is
+    /// left as it is.
+    pub async fn add_discoveries(&self, token: &str, rows: &[Value]) -> Result<(), ApiError> {
+        let path = "/rest/v1/discoveries?on_conflict=id";
+        let request = self
+            .request(Method::POST, path, Some(token))
+            .header("prefer", "resolution=ignore-duplicates,return=minimal")
+            .json(rows);
+        send(request).await.map(drop)
+    }
+
+    pub async fn change_discovery(
+        &self,
+        token: &str,
+        id: &str,
+        fields: &Value,
+    ) -> Result<(), ApiError> {
+        let path = format!("/rest/v1/discoveries?id=eq.{id}");
+        let request = self
+            .request(Method::PATCH, &path, Some(token))
+            .header("prefer", "return=minimal")
+            .json(fields);
+        send(request).await.map(drop)
+    }
+
+    /// One page of the discoveries changed since `since`, or of all that are
+    /// not deleted.
+    pub async fn discoveries(
+        &self,
+        token: &str,
+        since: Option<&str>,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<DiscoveryRow>, ApiError> {
+        let filter = match since {
+            Some(since) => format!("updated_at=gte.{since}"),
+            None => "deleted_at=is.null".to_owned(),
+        };
+        let path = format!(
+            "/rest/v1/discoveries?select=id,title,artist,album,genre,reference_url,note,video_id,\
+             status,favorite,added_via,track_key,created_at,updated_at,deleted_at\
+             &{filter}&order=updated_at,id&offset={offset}&limit={limit}"
+        );
+        decode(send(self.request(Method::GET, &path, Some(token))).await?).await
     }
 
     /// Where an object in the avatars bucket is read from.

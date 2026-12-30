@@ -12,6 +12,7 @@ const invoke = <T = void>(command: string, args?: Record<string, unknown>) =>
   transport().invoke<T>(command, args)
 
 export const playerGet = () => invoke<PlayerState>('player_get')
+export const pause = () => invoke('pause')
 export const toggle = () => invoke('toggle')
 export const next = () => invoke('next')
 export const previous = () => invoke('previous')

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discovery-delete"
+description = "Enables the discovery_delete command without any pre-configured scope."
+commands.allow = ["discovery_delete"]
+
+[[permission]]
+identifier = "deny-discovery-delete"
+description = "Denies the discovery_delete command without any pre-configured scope."
+commands.deny = ["discovery_delete"]

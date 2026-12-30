@@ -360,7 +360,8 @@ Commands are `invoke`d from the UI. Events are emitted by the core. All payloads
 | Autofill & similarity | `autofill_preview(playlistId, mode, count, scope)`, `autofill_apply(previewId, selection)`, `similar_for_track(id)`, `similar_for_artist(name)` | — |
 | Sources | `sources_list`, `source_add(source)`, `source_update(id, change)`, `source_remove(id)`, `source_refresh(id)`, `presets_list`, `preset_toggle(id, enabled)` | `sources:status` |
 | Explore | `explore_new(sourceId?)`, `explore_popular(sourceId)`, `explore_genres(sourceId?)`, `explore_genre(genre, sourceId?)`, `sources_recent_albums` | `explore:changed` (covers for a listing have arrived) |
-| Discoveries | `discoveries_list`, `discovery_add(song)`, `discovery_update(id, change)`, `discovery_delete(id)`, `discovery_videos(id)`, `discoveries_sync`, `discoveries_import`, `discoveries_export`, `assistants_list`, `assistant_disconnect(id)` | `discoveries:changed` |
+| Discoveries | `discoveries_list`, `discovery_add(song)`, `discovery_update(id, change)`, `discovery_delete(id)`, `discovery_videos(id)`, `discovery_open(id, page)`, `discoveries_sync`, `discoveries_unsent`, `discoveries_import`, `discoveries_export`, `assistants_list`, `assistant_disconnect(id)` | `discoveries:changed` |
+| Window | — | `window:minimized` (the page is not told otherwise) |
 | Manifest | `manifest_generate(folderId, path, baseUrl?, artwork)`; the output folder is chosen in the system picker | `manifest:progress` |
 | Offline cache | `cache_pin(refs)`, `cache_unpin(refs)`, `cache_status`, `cache_clear`, `cache_set_location(reset)`; `settings_set` refuses `cache.location`, so the UI never names a path | `cache:changed`, `cache:error` |
 | Lyrics | `lyrics_get(trackId)` | — |
@@ -776,12 +777,13 @@ Discoveries are descriptions of songs, held in tables of their own. They are nev
 - **Local copy:** the `discoveries` table in SQLite, which the view reads. Signing out deletes it, after a warning when changes are unsent. A session the backend rejects keeps it, hidden, until the same user signs in; another user signing in deletes it.
 - **Sync:** the core pushes, then pulls, at startup, after sign-in, when the view opens or is refreshed, after a local change, and every 5 minutes while running.
   - A local change is written to the copy and to `discovery_changes` in one transaction, and sent as the changed fields only. The last to arrive wins, field by field. Ids are made on the device, so a repeated send has no further effect.
-  - A pull asks for rows whose `updated_at`, set by the backend, is later than the last pull less 5 minutes; reapplying a row is harmless. Fields with an unsent change are not overwritten.
-  - A deletion sets `deleted_at`. Deleted rows are removed after 90 days; a device that last pulled before that replaces its copy with a full pull.
+  - A pull asks for rows whose `updated_at`, set by the backend, is no more than 5 minutes older than the newest seen; reapplying a row is harmless. Fields with an unsent change are not overwritten.
+  - A deletion sets `deleted_at`. Deleted rows are removed after 90 days; a device that last pulled 85 days ago or more replaces its copy with a full pull.
+  - A change the backend refuses for good is dropped, and followed by a full pull.
 - **Duplicates:** `track_key` (§6.2) is computed when both artist and title are present, in the core and in `supabase/functions/_shared`; both are tested against the same fixture of names and keys. A unique index allows one live row per user and key. An addition that meets an existing one is answered with it, and a device whose offline addition meets one drops its own in favour of it.
 - **Videos:** only the chosen `video_id` is stored. The core searches YouTube from the device: it reads the public results page for the artist and title, and takes the first 6 videos that have a length, which leaves out live streams. The page is untrusted: its size is limited, and ids are checked before use. A search runs only when a discovery without a video is previewed or the user asks for other results. The first result is chosen until the user picks another. A pasted link is reduced to its 11-character video id.
-- **Preview:** YouTube's own player, visible, in a frame that the CSP allows only from the player's origin. The page loads no remote script: it controls the frame through `postMessage`, and checks the origin of what it receives. It never enters the engine, the queue or the media controls. Starting it sends `pause`; a `player:state` that starts playing, leaving the view or minimizing the window stops it. YouTube refuses to play for a page that sends no referrer, and does not allow background play.
-- **Import:** the user picks Explore Music's `music_list.json` in the system picker; `player_data.json` beside it is read when present. Both are limited to 10 MiB and validated. `fav` sets the favorite mark, `dislike` sets Dismissed, and the chosen video, or else the first result, becomes the video. The disc, and a reference that is not an `https` link, are kept in the note. Entries with neither artist nor title, and songs already in the list, are skipped and counted in the result.
+- **Preview:** YouTube's own player, visible, in a frame that the CSP allows only from the player's origin. The page loads no remote script: it controls the frame through `postMessage`, and checks the origin of what it receives. It never enters the engine, the queue or the media controls. Starting it sends `pause`; a `player:state` that starts playing, opening the Detailed Track View, leaving the view or minimizing the window stops it. When a video cannot be played, up to 3 are tried before the song is skipped, and previewing ends after 4 such songs in a row. YouTube refuses to play for a page that sends no referrer, and does not allow background play.
+- **Import:** the user picks Explore Music's `music_list.json` in the system picker; `player_data.json` beside it is read when present (`FileDialogs::open_beside`). Both are limited to 10 MiB and validated. `fav` sets the favorite mark, `dislike` sets Dismissed, and the chosen video, or else the first result, becomes the video. The disc, and a reference that is not an `https` link, are kept in the note. Entries with neither artist nor title, and songs already in the list, are skipped and counted in the result.
 - **Export:** Melody JSON, `{ melodyDiscoveries: 1, exportedAt, discoveries }`, written where the user chooses. Import recognises it by `melodyDiscoveries`.
 
 **Assistant connector**
@@ -1015,8 +1017,8 @@ interface AuthState {
 | `similarity_cache` | `request_hash, response_json, fetched_at` |
 | `radio_favorites` | `station_id, snapshot_json, added_at` |
 | `discoveries` | `id, user_id, title, artist, album, genre, reference_url, note, video_id, status, favorite, added_via, track_key, created_at, updated_at` (a copy of the backend's rows, §6.18) |
-| `discovery_changes` | `id, user_id, discovery_id, change_json, at` (changes not yet sent) |
-| `discovery_sync` | `user_id, pulled_at` |
+| `discovery_changes` | `discovery_id, user_id, is_new, fields_json, version` (what is not yet sent, one row per discovery; `version` tells a change made during a send from the one sent) |
+| `discovery_sync` | `user_id, newest, pulled_at` |
 | `scan_report` | `id, path, reason, at` |
 | `settings` | `key, value_json, updated_at` |
 | `gates_cache` | `feature, min_tier, fetched_at` |

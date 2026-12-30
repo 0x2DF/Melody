@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0008_presets.sql"),
     include_str!("../migrations/0009_quality.sql"),
     include_str!("../migrations/0010_playlist_matching.sql"),
+    include_str!("../migrations/0011_discoveries.sql"),
 ];
 
 const READERS: usize = 4;
@@ -218,6 +219,9 @@ mod tests {
             "offline_pins",
             "source_access",
             "preset_listings",
+            "discoveries",
+            "discovery_changes",
+            "discovery_sync",
         ] {
             assert!(tables.iter().any(|name| name == table), "missing {table}");
         }

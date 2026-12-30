@@ -7,8 +7,8 @@ use melody_core::events::{CoreEvent, EventBus};
 use melody_core::settings::{MINI_PLAYER_POSITION, Settings, TITLE_BAR, TRANSPARENCY};
 use serde_json::{Map, Value, json};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
-    WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    Window, WindowEvent,
 };
 use tokio::sync::broadcast::error::RecvError;
 
@@ -170,6 +170,10 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
                 let _ = main.show();
                 let _ = main.set_focus();
             }
+        }
+        // The page is not told when its window is minimized.
+        (MAIN, WindowEvent::Resized(_)) if window.is_minimized().unwrap_or(false) => {
+            let _ = app.emit("window:minimized", ());
         }
         (MAIN, WindowEvent::Destroyed) => {
             if let Some(mini) = app.get_webview_window(MINI) {

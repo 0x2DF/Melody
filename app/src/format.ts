@@ -15,8 +15,8 @@ const LOSSLESS = new Set(['FLAC', 'ALAC', 'WAV', 'AIFF', 'APE'])
 export const formatQuality = ({ codec, bitrateKbps }: { codec?: string; bitrateKbps?: number }) =>
   !codec ? '' : LOSSLESS.has(codec) || !bitrateKbps ? codec : `${codec} ${bitrateKbps}`
 
-export const plural = (count: number, noun: string) =>
-  `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`
+export const plural = (count: number, noun: string, many = `${noun}s`) =>
+  `${count.toLocaleString()} ${count === 1 ? noun : many}`
 
 /** For narrowing lists in the UI: lowercase and without accents. */
 export const fold = (text: string) => text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()

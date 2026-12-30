@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discoveries-list"
+description = "Enables the discoveries_list command without any pre-configured scope."
+commands.allow = ["discoveries_list"]
+
+[[permission]]
+identifier = "deny-discoveries-list"
+description = "Denies the discoveries_list command without any pre-configured scope."
+commands.deny = ["discoveries_list"]

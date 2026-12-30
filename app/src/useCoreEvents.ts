@@ -54,6 +54,7 @@ export function useCoreEvents() {
       onCoreEvent('cache:error', showError),
       onCoreEvent('search:remote_results', addAnswer),
       onCoreEvent('explore:changed', () => invalidate('explore')),
+      onCoreEvent('discoveries:changed', () => invalidate('discoveries')),
       // Recent plays and 100 Most Played both come from the history.
       onCoreEvent('history:changed', () => invalidate('history', 'playlists')),
       onCoreEvent('library:changed', () => {

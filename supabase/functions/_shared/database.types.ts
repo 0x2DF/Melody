@@ -5,7 +5,21 @@ export type Database = {
   
   "public": {
           Tables: {
-            "feature_gates": {
+            "discoveries": {
+                  Row: {
+                    "added_via": string,"album": string | null,"artist": string,"created_at": string,"deleted_at": string | null,"favorite": boolean,"genre": string | null,"id": string,"note": string | null,"reference_url": string | null,"status": string,"title": string,"track_key": string | null,"updated_at": string,"user_id": string,"video_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_via"?: string,"album"?: string | null,"artist"?: string,"created_at"?: string,"deleted_at"?: string | null,"favorite"?: boolean,"genre"?: string | null,"id": string,"note"?: string | null,"reference_url"?: string | null,"status"?: string,"title"?: string,"track_key"?: string | null,"updated_at"?: string,"user_id"?: string,"video_id"?: string | null
+                  }
+                  Update: {
+                    "added_via"?: string,"album"?: string | null,"artist"?: string,"created_at"?: string,"deleted_at"?: string | null,"favorite"?: boolean,"genre"?: string | null,"id"?: string,"note"?: string | null,"reference_url"?: string | null,"status"?: string,"title"?: string,"track_key"?: string | null,"updated_at"?: string,"user_id"?: string,"video_id"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"feature_gates": {
                   Row: {
                     "description": string | null,"feature": string,"min_tier": string
                   }
@@ -89,6 +103,9 @@ isOneToOne: false
           Functions: {
             "custom_access_token_hook":
 { Args: { "event": Json }; Returns: Json
+                           },
+"may_use_discoveries":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "tier_rank":
 { Args: { "t": string }; Returns: number

@@ -55,6 +55,7 @@
 | **Sources** | Stream from a Subsonic server or a JSON manifest you host. Needs an account |
 | **Offline** | Keep tracks, albums and playlists on this computer. Needs an account |
 | **Explore** | Jamendo and the Internet Archive alongside your own sources. Needs an account |
+| **Discoveries** | A list of songs to listen to again, kept apart from your library and previewed on YouTube. Needs an account |
 | **Skins** | Seven looks, each with its own app icon |
 
 Radio, Jam (a shared queue over Wi-Fi) and recommendations are planned and not built yet. The

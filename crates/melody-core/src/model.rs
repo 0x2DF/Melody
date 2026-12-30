@@ -545,10 +545,11 @@ pub enum Feature {
     Recommendations,
     Radio,
     Jam,
+    Discoveries,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 8] = [
+    pub const ALL: [Feature; 9] = [
         Feature::CatalogSources,
         Feature::ManifestGeneration,
         Feature::OfflineCache,
@@ -557,6 +558,7 @@ impl Feature {
         Feature::Recommendations,
         Feature::Radio,
         Feature::Jam,
+        Feature::Discoveries,
     ];
 }
 
@@ -777,4 +779,99 @@ pub struct DataLocation {
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<DataNotice>,
+}
+
+/// What the user means to do about a discovery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum DiscoveryStatus {
+    #[default]
+    ToListen,
+    /// The user put the song in their library themselves.
+    Added,
+    Dismissed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum AddedVia {
+    User,
+    Import,
+    Assistant,
+}
+
+/// A song to listen to again. It describes a song and is not a track.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct Discovery {
+    pub id: String,
+    /// The title or the artist may be empty: the discovery needs details.
+    pub title: String,
+    pub artist: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_id: Option<String>,
+    pub status: DiscoveryStatus,
+    pub favorite: bool,
+    pub added_via: AddedVia,
+    pub created_at: i64,
+}
+
+/// The fields to set on a discovery. An empty text clears its field.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export, optional_fields)]
+pub struct DiscoveryChange {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub genre: Option<String>,
+    pub reference_url: Option<String>,
+    pub note: Option<String>,
+    /// A YouTube link or a video id.
+    pub video: Option<String>,
+    pub status: Option<DiscoveryStatus>,
+    pub favorite: Option<bool>,
+}
+
+/// A video found for a discovery.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DiscoveryVideo {
+    pub video_id: String,
+    pub title: String,
+    pub channel: String,
+    /// As YouTube writes it, such as `3:17`.
+    pub length: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DiscoveryImport {
+    pub imported: u32,
+    /// Already in the list, or with neither artist nor title.
+    pub skipped: u32,
+}
+
+/// A page about a discovery that opens in the browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum DiscoveryPage {
+    Video,
+    /// A YouTube search for the song.
+    Search,
+    Reference,
 }

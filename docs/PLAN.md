@@ -31,7 +31,7 @@ This plan builds Melody, as specified in [SRS.md](SRS.md) and designed in [SDS.m
 | 13 | Skins | User-selectable skins, each with its own app icon | 🟢 | |
 | 14 | Data folder | Data kept in the install folder, moved there without loss | 🟡 | [What is left](#remaining-in-phase-14) |
 | 15 | Android port (outline) | Android build reusing UI and core | 🔴 | |
-| 16 | Discoveries | A personal list of songs to listen to again, which an AI assistant can add to | 🔴 | |
+| 16 | Discoveries | A personal list of songs to listen to again, which an AI assistant can add to | 🟡 | [What is left](#remaining-in-phase-16) |
 
 **Status key:** 🟢 100% done · 🟡 more than 0% and less than 100% · 🔴 0%
 
@@ -511,7 +511,7 @@ Built and tested against the local Supabase stack. It does not depend on Phase 1
 **Done when:** a song the user asks Claude to add, from a computer or a phone, appears in Discoveries for that user only, can be previewed there, and appears nowhere else in Melody; and the Explore Music list has been imported.
 
 ### Remaining in Phase 16
-- Everything except the assistant connector: backend, core, UI and their tests.
 - The assistant connector and its tests. It needs the hosted Supabase project of Phase 6, since Claude on the web and on a phone cannot reach a local one. Supabase's OAuth server is in beta, so first prove that Claude can connect to an Edge Function through it, that its tokens carry `client_id` and cannot change the account through Supabase Auth itself, and that approvals can be listed and revoked.
 - Replace the YouTube search that reads the public results page with the YouTube Data API, behind an Edge Function that holds the key and limits searches per user. The results page can change without notice, and YouTube's terms restrict automated reading of it.
+- Verify in the running app: signing in, importing the Explore Music list, and a preview that stops when the window is minimized.
 - Verify in an installed build that YouTube's player plays in the app window. If it refuses for want of a referrer, serve the player from a page on `localhost`.

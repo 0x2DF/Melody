@@ -29,7 +29,10 @@ export interface CoreEvents {
   'manifest:progress': ManifestProgress
   'search:remote_results': RemoteResults
   'explore:changed': null
+  'discoveries:changed': null
   'spectrogram:progress': { trackId: string; fraction: number }
+  /** From the window rather than the core. */
+  'window:minimized': null
 }
 
 export const onCoreEvent = <E extends keyof CoreEvents>(

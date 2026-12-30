@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discoveries-sync"
+description = "Enables the discoveries_sync command without any pre-configured scope."
+commands.allow = ["discoveries_sync"]
+
+[[permission]]
+identifier = "deny-discoveries-sync"
+description = "Denies the discoveries_sync command without any pre-configured scope."
+commands.deny = ["discoveries_sync"]

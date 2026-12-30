@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discoveries-unsent"
+description = "Enables the discoveries_unsent command without any pre-configured scope."
+commands.allow = ["discoveries_unsent"]
+
+[[permission]]
+identifier = "deny-discoveries-unsent"
+description = "Denies the discoveries_unsent command without any pre-configured scope."
+commands.deny = ["discoveries_unsent"]
